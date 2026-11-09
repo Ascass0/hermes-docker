@@ -1,0 +1,50 @@
+# 04 · Medición y CI
+
+## Medición separada
+
+| Nivel | Pregunta | Dónde |
+|---|---|---|
+| Fork | ¿El cambio funciona y no rompe nada? | CI del fork |
+| DOckerAI | ¿El cambio mejora los agentes? | Evals de DOckerAI |
+
+## CI del fork
+
+### En cada PR
+
+1. Tests de upstream que siguen aplicando a las rutas mantenidas.
+2. Tests propios de cada cambio F-xxx.
+3. Validación de que cada F-xxx tiene su entrada en `FORK_CHANGES.md`.
+4. Construcción de la imagen candidata.
+
+### Evals del mecanismo
+
+Verifican el comportamiento del runner con contenedores reales:
+
+| Eval | Comprobación |
+|---|---|
+| Ciclo de vida | El contenedor se crea al delegar y se elimina al terminar, también con error, timeout y cancelación |
+| Aislamiento | El sandbox no ve los artefactos de otras tareas |
+| Secretos | El entorno del sandbox no contiene claves ni tokens |
+| Red | Un contrato con `network: none` no tiene salida |
+| Contrato | Un contrato que amplía claves bloqueadas se rechaza al arrancar |
+| Enum | `delegate_task` rechaza un tipo de subagente inexistente |
+| Filtrado | El subagente no ve tools ni MCPs fuera de su contrato |
+| MCP | Un MCP arranca en la primera llamada, se para tras `idle_ttl` y no queda huérfano |
+| Artefactos | El manifiesto es correcto; el límite de tamaño se aplica |
+| Capacidad | Con el límite alcanzado, las tareas esperan en cola |
+| Reaper | Los contenedores huérfanos y los artefactos expirados se limpian |
+| Zombis | No se acumulan procesos `<defunct>` en el sandbox |
+| Entorno por defecto | Sin F-010 o sin catálogo, el sandbox se crea igual que con F-001 |
+| Runtime | El sandbox corre con el runtime resuelto (comprobado en `docker inspect`, no en lo que diga el propio sandbox) |
+| Sin degradación | Si el runtime exigido no está registrado, el tipo queda no disponible y no se crea ningún sandbox con otro runtime |
+| Disponibilidad | Un engine caído retira solo sus tipos del enum; el resto de tipos sigue funcionando |
+| Nivel mínimo | Un contrato por debajo del `min_isolation` del agente se rechaza al arrancar |
+| Engine remoto | Los artefactos se transfieren, el manifiesto es correcto y el reaper limpia en ese engine |
+
+### Integración con DOckerAI
+
+Antes de publicar una versión, la CI del fork dispara los evals de DOckerAI contra la imagen candidata y compara con la línea base. Una regresión bloquea la publicación.
+
+## Métricas por cambio
+
+Cada cambio del fork va detrás de un flag, lo que permite ejecutar los evals de DOckerAI con y sin el cambio y medir su efecto aislado.
