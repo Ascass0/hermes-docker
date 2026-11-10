@@ -1,0 +1,69 @@
+# claude-methodology · configuración del fork (hermes-docker)
+# Se adopta con: mth init --config <este fichero>. Todo lo propio vive bajo fork/
+# para no escribir en rutas de upstream.
+version = 1
+remote = "origin"
+
+[commands]
+# La suite de upstream es enorme: se fija un comando acotado tras la validación inicial.
+test = ""
+precommit = ""
+
+[paths]
+docs = "fork/docs"
+specs = "fork/docs"
+adr = "fork/docs"
+changes = "fork/changes"
+changelog = "fork/CHANGELOG.md"
+claude_md = ".claude/CLAUDE.md"   # el CLAUDE.md de la raíz es de upstream
+tests = ["tests/**"]
+
+# Las specs del fork son las secciones F-xxx de 02-cambios-sobre-upstream.md.
+[ids.F]
+pattern = 'F-\d{3}'
+defined_in = ["fork/docs/02-cambios-sobre-upstream.md"]
+
+[branches]
+main = "main"
+development = "development"
+
+[branches.extra.sync]       # sincronización con upstream (procedimiento 01)
+flow = "feature"
+[branches.extra.purge]      # purga de un área (procedimiento 05)
+flow = "feature"
+[branches.extra.security]   # fix de seguridad de upstream (procedimiento 02): desde main, publica patch
+flow = "hotfix"
+
+[commits]
+require_refs = ["feat", "fix", "refactor", "perf"]
+# La historia de upstream no se valida ni se lista en los merges.
+external_refs = ["refs/remotes/upstream/main"]
+
+[changes]
+required_for = ["feat", "fix", "hotfix", "security"]
+
+[review]
+agents = []   # se declaran al copiar y adaptar los revisores de DOckerAI
+required_for = ["feat", "fix", "hotfix", "security"]
+
+[roles]
+coder = ""
+documenter = ""
+verifier = ""
+
+[ci]
+# Los workflows de upstream están desactivados en el fork; activar con la CI propia.
+required = false
+
+[trace]
+links = true
+acceptance = false          # los F-xxx no usan criterios AC-NN por fichero
+spec_kind = "F"
+adr_kind = "F"              # los ADR viven en DOckerAI; en el fork no se validan
+include = ["fork/**", "FORK_CHANGES.md", ".claude/**", "**/*.py"]
+exclude = []
+
+[release]
+github_release = true
+sign_tags = false
+tag_prefix = "fork-v"       # nunca choca con los tags de upstream (v0.x.y)

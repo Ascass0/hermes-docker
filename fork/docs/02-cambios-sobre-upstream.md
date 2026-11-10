@@ -326,7 +326,7 @@ Si upstream ya tiene una abstracción equivalente en sus backends de terminal, s
 
 Un backend nuevo (por ejemplo, Docker Sandboxes `sbx` o un sandbox en la nube) solo se acepta si cumple todo lo siguiente:
 
-1. Ejecución de comandos **no interactiva y programable**, compatible con el bucle en el agente ([ADR-0002 de DOckerAI](../../DOckerAI/docs/decisions/0002-bucle-del-subagente-en-el-agente.md)).
+1. Ejecución de comandos **no interactiva y programable**, compatible con el bucle en el agente ([ADR-0002 de DOckerAI](https://github.com/Ascass0/DOckerAI/blob/main/docs/decisions/0002-bucle-del-subagente-en-el-agente.md)).
 2. Creación y destrucción **efímeras por tarea**.
 3. Listado de instancias gestionadas, para el reaper.
 4. `/input` en solo lectura y `/output` recogible tras la ejecución.
