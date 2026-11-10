@@ -1,6 +1,6 @@
 # hermes-docker
 
-Fork de [NousResearch/hermes-agent](https://github.com/NousResearch/hermes-agent) adaptado para ejecutar subagentes en contenedores Docker efímeros definidos por contrato. Es la base de ejecución de [DOckerAI](../DOckerAI/README.md).
+Fork de [NousResearch/hermes-agent](https://github.com/NousResearch/hermes-agent) adaptado para ejecutar subagentes en contenedores Docker efímeros definidos por contrato. Es la base de ejecución de [DOckerAI](https://github.com/Ascass0/DOckerAI/blob/main/README.md).
 
 ## Objetivo
 
