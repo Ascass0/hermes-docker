@@ -31,7 +31,7 @@ Revisa **solo los ficheros de upstream del diff**: los de fuera de `fork/`, `.cl
 6. **Riesgo de conflicto.** Estima el riesgo (bajo, medio o alto) de los ficheros tocados según su actividad reciente en upstream (`git log --since=3.months upstream/main -- <fichero>`) y comprueba que coincide con el declarado en `FORK_CHANGES.md`.
 7. **Zonas vedadas:**
    - la rama `upstream-main` y los tags `upstream-base-*`;
-   - los workflows de `.github/`;
+   - **modificar** workflows existentes de `.github/` (los ficheros nuevos propios con prefijo `fork-` sí se permiten);
    - lockfiles modificados sin una dependencia nueva justificada.
 8. **Sincronizaciones** (ramas `sync/`): los conflictos se resuelven preservando la semántica de upstream y adaptando el F-xxx (procedimiento 01). Un fix de seguridad de upstream nunca se descarta.
 
