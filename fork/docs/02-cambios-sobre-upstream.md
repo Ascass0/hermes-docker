@@ -70,12 +70,12 @@ Consecuencias:
 
 | Criterio | Eval |
 |---|---|
-| Con el flag desactivado, la delegación es idéntica a upstream: sin overrides, sin política propia y sin llamadas a Docker | Entorno por defecto |
+| Con el flag desactivado, la delegación es idéntica a upstream: sin overrides, sin política propia y sin llamadas a Docker | — (tests de upstream y propios de la [CI del fork](04-medicion-y-ci.md#en-cada-pr)) |
 | El contenedor existe durante la tarea con la imagen por digest, las etiquetas y el hardening, comprobados en `docker inspect`, y no existe tras éxito, error, timeout y cancelación | Ciclo de vida |
 | Dos tareas tienen contenedores distintos y ninguna ve los ficheros de la otra | Aislamiento |
 | Una variable con secreto presente en el agente no aparece en el entorno de `docker exec` | Secretos |
 | `NetworkMode=none` y sin interfaces salvo `lo` | Red |
-| PID 1 es un init y no quedan procesos `<defunct>` | Zombis |
+| PID 1 es un init y no quedan procesos `<defunct>` (el prototipo solo comprueba el init) | Zombis |
 
 **Diferencia con upstream:** upstream comparte el contenedor del padre entre subagentes: con Docker persistente, por la clave de perfil; con aislamiento por sesión, por un alias del hijo al padre. Aquí cada tarea tiene el suyo.
 

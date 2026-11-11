@@ -286,7 +286,7 @@ Cómo crear el sandbox por tarea. Se resuelve en la [sección 7](#7-resultado-pr
 
 ## 5. Prototipo mínimo (paso 3)
 
-Rama `feat/validation-prototype` (HEAD ``d1f26008eb``), subida, revisada y **sin integrar**: la integración del prototipo es decisión de Gorka. Alternativa A de la [sección 4.3](#43-decisión-estructural-abierta): reutiliza `DockerEnvironment` de upstream con un override de imagen y una política `TERMINAL_*` propia por hijo.
+Rama `feat/validation-prototype` (HEAD `d1f26008eb`), subida, revisada y **sin integrar**: la integración del prototipo es decisión de Gorka. Alternativa A de la [sección 4.3](#43-decisión-estructural-abierta): reutiliza `DockerEnvironment` de upstream con un override de imagen y una política `TERMINAL_*` propia por hijo.
 
 ### Qué hace
 
@@ -318,12 +318,7 @@ Comandos (con el home de desarrollo aislado): `scripts/run_tests.sh --include-in
 
 ### Revisión
 
-Cinco revisores sobre el HEAD final, 0 bloqueantes (`mth review status` en la rama). Hicieron falta seis rondas. Todos los bloqueantes y los importantes de seguridad vinieron de `revisor-seguridad` y se corrigieron en la rama:
-
-- Bloqueantes: ficheros de credenciales montados por el backend, `snap_compat` heredado (quita `--init` y `no-new-privileges`), límites de cgroup omitidos en silencio si falla la sonda, y variables de passthrough inyectadas en cada `docker exec`.
-- Importantes: comprobar `Privileged`, `CapAdd`, namespaces y dispositivos; montajes y entorno por allowlist; perfiles `unconfined` y `sysctls`; binds comparados por par exacto origen-destino.
-
-Los cuatro bloqueantes vienen de comportamientos de `DockerEnvironment` que ninguna clave `TERMINAL_*` desactiva. La rama queda subida y sin integrar.
+Cinco revisores sobre el HEAD final, 0 bloqueantes (`mth review status` en la rama). Los cuatro bloqueantes que hubo, todos de `revisor-seguridad` y ya corregidos, venían de comportamientos de `DockerEnvironment` que ninguna clave `TERMINAL_*` desactiva: ficheros de credenciales montados, `snap_compat` heredado, límites de cgroup omitidos si falla la sonda y passthrough de entorno en cada `docker exec`.
 
 ### Límites de la alternativa A (modos de fallo descubiertos)
 
@@ -346,18 +341,18 @@ Sin verificar: hijos con un `AIAgent` real (los tests usan agentes dobles por el
 
 ### Actividad de upstream
 
-Upstream integra unos 1300 commits sin merges al día (`git rev-list --no-merges --count 8719a66ef8..95fc3e668f` → 1300 en ~26 h) y 13 288 commits en 30 días (`git rev-list --count --since=2026-10-11 95fc3e668f`). Commits que tocan cada fichero de enganche (`git rev-list --count --since=<fecha> 95fc3e668f -- <fichero>`):
+El rango sincronizado tiene 1300 commits sin merges en unas 26 horas (`git rev-list --no-merges --count 8719a66ef8..95fc3e668f`). En 30 días hay 13 439 commits (`git rev-list --count --since=2026-10-11T00:00:00Z 95fc3e668f`), unos 450 al día. La tabla cuenta los commits que tocan cada fichero de enganche (`git rev-list --count --since=<fecha>T00:00:00Z 95fc3e668f -- <fichero>`, con 2026-11-03, 2026-10-11 y 2026-08-12) y sus líneas en `95fc3e668f`:
 
 | Fichero | 7 días | 30 días | 90 días | Líneas | Riesgo |
 |---|---|---|---|---|---|
-| `tools/delegate_tool_child_run.py` | 4 | 15 | 62 | 1183 | alto |
-| `tools/delegate_tool.py` | 5 | 20 | 123 | 956 | alto |
+| `tools/delegate_tool_child_run.py` | 6 | 15 | 62 | 1183 | alto |
+| `tools/delegate_tool.py` | 6 | 20 | 123 | 956 | alto |
 | `toolsets.py` | 1 | 14 | 73 | 507 | medio |
 | `tools/delegate_tool_toolsets.py` | 0 | 1 | 14 | 123 | bajo |
 | `hermes_cli/config_runtime_keys.py` | 0 | 8 | 8 | 119 | bajo |
-| `hermes_cli/config_defaults.py` | 20 | 73 | 471 | 3108 | alto (y por encima del tope de líneas) |
-| `hermes_cli/main.py` | 8 | 52 | 428 | 3451 | alto |
-| `gateway/run.py` / `gateway/run_startup.py` | 17 / 10 | 61 / 34 | 611 / 164 | 5193 / 2000 | alto |
+| `hermes_cli/config_defaults.py` | 20 | 78 | 473 | 3108 | alto (y por encima del tope de líneas) |
+| `hermes_cli/main.py` | 8 | 53 | 428 | 3451 | alto |
+| `gateway/run.py` / `gateway/run_startup.py` | 17 / 10 | 62 / 35 | 614 / 164 | 5193 / 2000 | alto |
 | `tools/mcp_tool_lifecycle.py` | 0 | 5 | 41 | 432 | bajo |
 | `tools/terminal_tool_backends.py` | 0 | 5 | 25 | 403 | bajo |
 | `tools/environments/docker.py` | 0 | 8 | 49 | 1394 | medio |
@@ -379,7 +374,7 @@ El riesgo depende más del punto exacto que del fichero: los enganches de F-001 
 | F-009 | Ninguno | 0 | Dockerfile propio | — | Obstáculo: `docker/build_agent.py:21` exige frontends |
 | F-010 | Ninguno con B; con A, internos de `tools/environments/docker.py` | 0 con B | Interfaz `ExecutionBackend` y backend Docker propio | — con B | Con A habría que tocar internos de upstream |
 
-Total estimado: unas 15-35 líneas en 5-7 ficheros de upstream, todas detrás de flags y en puntos de enganche. El resto es código propio del fork.
+Total estimado: unas 13-33 líneas en 5-7 ficheros de upstream, todas detrás de flags y en puntos de enganche. El resto es código propio del fork.
 
 ## 7. Resultado propuesto y decisión
 
@@ -392,7 +387,7 @@ Total estimado: unas 15-35 líneas en 5-7 ficheros de upstream, todas detrás de
 | No es viable sobre el backend existente | **Parcialmente.** Funciona, pero solo con fallo cerrado ante configuraciones habituales y con acoplamiento a internos de `DockerEnvironment` (tabla de límites de la sección 5) | Sección 5, límites de la alternativa A |
 | Un runtime alternativo no soporta `docker exec` o los montajes | Sin determinar: `runsc` y Kata no están disponibles en esta máquina | Sección 8 |
 
-**Propuesta:** continuar con F-001 a F-008 según la hoja de ruta. La suposición se confirma en lo que se juega: la delegación no se reescribe. Pero el sandbox se construye como módulo propio (alternativa B) en lugar de sobre `DockerEnvironment`.
+**Propuesta:** continuar con F-001 a F-008 según la hoja de ruta. F-009 no depende del resultado, y F-010 se apoya en la alternativa B. La suposición se confirma en lo que se juega: la delegación no se reescribe. Pero el sandbox se construye como módulo propio (alternativa B) en lugar de sobre `DockerEnvironment`.
 
 ### Decisión estructural: cómo se crea el sandbox
 
@@ -411,23 +406,7 @@ Recomendación: **B**. Es un ADR para DOckerAI (los ADR del fork viven allí). P
 
 ### Correcciones de las specs
 
-Aplicadas en [02 · Cambios sobre upstream](02-cambios-sobre-upstream.md), con su motivo:
-
-| Spec | Corrección | Motivo |
-|---|---|---|
-| F-001 | El runner verifica el contenedor real tras crearlo y falla cerrado; ninguna variable con secretos tampoco en cada `docker exec`; ningún montaje que no venga del contrato | Modos de fallo descubiertos: el backend de upstream monta ficheros de credenciales, inyecta passthrough en cada `exec` y omite límites en silencio (sección 5) |
-| F-001 | Etiqueta `dockerai.sandbox-id` | Dos IDs de tarea pueden coincidir una vez saneados y truncados como etiqueta (63 caracteres), y la limpieza borraría el contenedor de otra tarea |
-| F-001 | Lista de modos de fallo y tabla de criterios verificables, cada uno con su eval de [04](04-medicion-y-ci.md#evals-del-mecanismo) | La spec no tenía criterios verificables; se alinean con los tests del prototipo |
-| F-001 | «Diferencia con upstream» precisa cómo se comparte el contenedor | Supuesto incompleto: con Docker persistente el hijo comparte por la clave de perfil, no por el alias (sección 4.1 b) |
-| F-002 | Impedir el arranque necesita un enganche en el núcleo | Un plugin no puede abortar el arranque (sección 4.2) |
-| F-003 | Dos requisitos ya los cumple upstream; `acceptance` obligatorio se valida al enrutar o con un cambio pequeño en el schema | Sección 4.2 |
-| F-004 | Requiere `delegation.inherit_mcp_toolsets: false` | Con el valor por defecto, upstream vuelve a añadir los toolsets MCP del agente |
-| F-005 | Alcance reducido a lo que falta | Upstream ya tiene arranque diferido y parada por inactividad |
-| F-006 | `volume-subpath` verificado con Engine 29.3.1 y `runc` | Sonda real (sección 5) |
-| F-008 | Se limita a leer `model` del contrato desde el proveedor de F-003 | Upstream ya permite modelo por tarea |
-| F-009 | Dockerfile propio; obstáculo del script de build | El `Dockerfile` de upstream no admite una imagen slim por configuración |
-
-No se ha encontrado ningún supuesto falso que invalide un F-xxx. Los parcialmente absorbidos por upstream (F-005 y F-008, y parte de F-003) siguen como `propuesto`, con el alcance reducido.
+Aplicadas en [02 · Cambios sobre upstream](02-cambios-sobre-upstream.md), cada una con su motivo y un enlace a la sección del informe que la respalda: F-001 (verificación tras crear, etiqueta `dockerai.sandbox-id`, modos de fallo, criterios verificables y cómo comparte upstream el contenedor), F-002 a F-006, F-008 y F-009. Ninguna invalida un F-xxx. F-001 tenía un supuesto incompleto, y F-003, F-005 y F-008 quedan con el alcance reducido porque upstream ya cubre parte.
 
 ### Acciones para Gorka
 
