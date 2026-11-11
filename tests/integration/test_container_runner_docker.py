@@ -213,20 +213,22 @@ def test_registered_credential_file_is_refused_and_no_container_is_created(runne
 
 
 def test_two_tasks_get_two_containers(runner, tracker):
-    # F-001: upstream shares the parent's container between subagents; here each task has its own.
+    # F-001: upstream shares the parent's container between subagents; here each live task has its own and
+    # neither sees the other's files.
     a, b = _new_task(tracker, "a"), _new_task(tracker, "b")
     lifecycle.prepare(SimpleNamespace(), a)
-    first_scope = get_terminal_scope()
+    ctx_b = contextvars.copy_context()  # b's scope lives in its own context, as each child's does
+    ctx_b.run(lifecycle.prepare, SimpleNamespace(), b)
     try:
-        _terminal("echo A > /tmp/who", a)
-        lifecycle.release(a)
-        lifecycle.prepare(SimpleNamespace(), b)
-        assert get_terminal_scope() is not first_scope
-        assert "A" not in _terminal("cat /tmp/who 2>&1 || true", b)["output"]
-        assert _task_containers(a) == [] and len(_task_containers(b)) == 1
+        assert len(_task_containers(a)) == 1 and len(_task_containers(b)) == 1
+        assert _task_containers(a) != _task_containers(b)
+        _terminal("echo A > /tmp/who-a", a)
+        ctx_b.run(_terminal, "echo B > /tmp/who-b", b)
+        assert "B" not in _terminal("cat /tmp/who-b 2>&1 || true", a)["output"]
+        assert "A" not in ctx_b.run(_terminal, "cat /tmp/who-a 2>&1 || true", b)["output"]
     finally:
         lifecycle.release(a)
-        lifecycle.release(b)
+        ctx_b.run(lifecycle.release, b)
     assert _task_containers(a) == [] and _task_containers(b) == []
 
 
@@ -422,7 +424,8 @@ def test_runtime_probe_exec_volume_subpath_readonly_and_no_network(docker_ready,
     tracker.containers.append(seeder)
     _docker("run", "--name", seeder, *label, "--network", "none", "--pull", "never", "--runtime", runtime,
             "-v", f"{volume}:/v", TEST_IMAGE, "bash", "-c",
-            "mkdir -p /v/t1/input /v/t1/output && echo seed > /v/t1/input/seed.txt", check=True)
+            "mkdir -p /v/t1/input /v/t1/output /v/t2/output && echo seed > /v/t1/input/seed.txt"
+            " && echo other-task > /v/t2/output/other.txt", check=True)
     _docker("rm", "-f", seeder)
     _docker("run", "-d", "--init", "--name", name, *label, "--pull", "never", "--runtime", runtime,
             "--read-only", "--network", "none", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
@@ -438,6 +441,9 @@ def test_runtime_probe_exec_volume_subpath_readonly_and_no_network(docker_ready,
     assert sh("echo out > /output/y && cat /output/y").stdout.strip() == "out"
     assert sh("touch /rootfs-write").returncode != 0, "rootfs must be read-only"
     assert sh("ls /sys/class/net").stdout.split() == ["lo"], "network none"
+    # Another task's subpath of the same volume is not reachable from this sandbox.
+    assert sh("grep -rs other-task /input /output; true").stdout == ""
+    assert sh("test -e /t2 || test -e /input/../t2 || test -e /output/../t2").returncode != 0
     info = _inspect(name)
     assert info["HostConfig"]["Runtime"] == runtime
     assert info["HostConfig"]["ReadonlyRootfs"] is True and info["HostConfig"]["NetworkMode"] == "none"
