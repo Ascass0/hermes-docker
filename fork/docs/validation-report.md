@@ -3,7 +3,7 @@
 Entregable del [procedimiento 07](procedure/07-validacion-inicial.md). Cada afirmación lleva su evidencia: comando, ruta y línea. Las rutas son relativas a la raíz del repositorio y las líneas corresponden al commit base salvo que se indique otro.
 
 - **Commit base de upstream:** `8719a66ef8e7e2a1bd705d595767874c66fd8a48` (tag `upstream-base-20261109`; `git rev-parse upstream-base-20261109^{commit}`).
-- **Estado:** en curso. La decisión final es de Gorka.
+- **Estado:** completo, pendiente de la decisión de Gorka (sección 7).
 
 ## 1. Suposición que se valida
 
@@ -286,15 +286,155 @@ Cómo crear el sandbox por tarea. Se resuelve en la [sección 7](#7-resultado-pr
 
 ## 5. Prototipo mínimo (paso 3)
 
-Pendiente (fase 4).
+Rama `feat/validation-prototype` (HEAD ``d1f26008eb``), subida, revisada y **sin integrar**: la integración del prototipo es decisión de Gorka. Alternativa A de la [sección 4.3](#43-decisión-estructural-abierta): reutiliza `DockerEnvironment` de upstream con un override de imagen y una política `TERMINAL_*` propia por hijo.
+
+### Qué hace
+
+Con `delegation.container_runner.enabled: true` y `delegation.container_runner.image: <nombre>@sha256:<64 hex>`, cada hijo de `delegate_task`:
+
+1. en `_ChildRun.seed_workspace`, después de sembrar el cwd y el alias, registra el override de imagen (con él, `_resolve_container_task_id` le da clave propia, `tools/terminal_tool.py:540-541`), instala una política `TERMINAL_*` propia (ContextVar `tools/terminal_scope.py:23`, `set_terminal_scope` en `:47`) y crea el contenedor;
+2. ejecuta sus tools de terminal con `docker exec` a través del backend de upstream;
+3. en `_ChildRun.cleanup`, envenena su política, destruye el contenedor (`cleanup_vm(clave, force_remove=True)` y barrido por la etiqueta `dockerai.sandbox-id`), borra los overrides y restaura la política del padre. Lo hace en éxito, error, timeout e interrupción.
+
+Cambios en upstream: dos enganches de dos líneas en `tools/delegate_tool_child_run.py` y una entrada en `CORE_RUNTIME_KEYS` de `hermes_cli/config_runtime_keys.py` (`git diff --stat origin/development...feat/validation-prototype -- . ':!tools/container_runner' ':!tests' ':!fork' ':!FORK_CHANGES.md'`). El resto vive en `tools/container_runner/` y en dos ficheros de test. **No se toca el bucle de delegación** (`delegate_task`, `_run_single_child`, `tools/delegate_tool_dispatch.py`, `await_child`) ni los internos de `tools/environments/docker.py` y `tools/terminal_tool*.py`.
+
+### Fallo cerrado
+
+La tarea devuelve error y no se crea nada, sin caer al contenedor del padre ni al backend local, cuando: la imagen no va por digest o no está en local (nunca hace `pull`); la política del padre es de rechazo; el hijo va enrutado a otro perfil (`child_profile_scope` llama a `delegated_profile_scope`, que instala la política de ese perfil: `tools/delegate_tool_routes.py:145`, `:149`); hay `worktree_isolation`, ficheros de credenciales registrados, variables de passthrough registradas o `proxy.enabled`. Tras crear el contenedor se inspecciona el real y se exige: `CapDrop` con `ALL`, `CapAdd` dentro de lo que añade upstream, no privilegiado, `no-new-privileges`, límite de PIDs, red `none`, rootfs de solo lectura, `--init`, la imagen por digest, sin namespaces del host ni dispositivos, solo binds de solo lectura de skills y cachés bajo `HERMES_HOME` y ninguna variable inyectada.
+
+### Evidencia
+
+| Comprobación | Resultado | Evidencia |
+|---|---|---|
+| Flag apagado idéntico a upstream | Los enganches no registran overrides, no instalan política ni llaman a Docker | `tests/tools/test_container_runner.py::test_flag_off_hooks_are_inert_and_flow_matches_upstream` |
+| Contenedor propio con otra imagen por digest, endurecido | `docker inspect`: `NetworkMode=none`, `ReadonlyRootfs=true`, `Init=true`, `CapDrop=[ALL]`, `Privileged=false`, etiquetas `dockerai.*` | `tests/integration/test_container_runner_docker.py::test_container_exists_during_task_is_hardened_and_is_removed_after` |
+| Eliminación en éxito, error, interrupción y timeout | El contenedor deja de existir (`docker rm`, no solo parado) por el camino real de `_run_single_child` | `::test_child_container_is_removed_on_success_error_and_cancellation`, `::test_timeout_removes_container_and_late_worker_cannot_recreate_or_reach_the_host` |
+| Sin secretos | `OPENAI_API_KEY` del proceso (reenviada a propósito por la política del padre) y una variable de passthrough registrada tras crear el sandbox no llegan al contenedor | `::test_container_exists_during_task_is_hardened_and_is_removed_after`, `::test_env_passthrough_registered_after_prepare_never_reaches_the_sandbox` |
+| Dos tareas, dos contenedores; ids con prefijo común | Independientes | `::test_two_tasks_get_two_containers`, `::test_long_shared_prefix_task_ids_are_independent` |
+| `docker exec`, volumen con nombre y `volume-subpath`, `--read-only`, `--network none` con `runc` | `/input` solo lectura, `/output` escritura, sin ver otras tareas; rootfs de solo lectura; solo `lo`; `--runtime` comprobado en `docker inspect` | `::test_runtime_probe_exec_volume_subpath_readonly_and_no_network[runc]` |
+| `runsc` y Kata | Sin probar: no registrados en el daemon | [sección 8](#8-pendientes-y-acciones-denegadas) |
+
+Comandos (con el home de desarrollo aislado): `scripts/run_tests.sh --include-integration tests/tools/test_container_runner.py tests/integration/test_container_runner_docker.py -m "integration or not integration"` → 90 pasan, 0 fallan, 2 omitidos (`runsc` y `kata`, no registrados); tests de upstream de delegación y Docker (`test_delegate.py`, `test_delegate_timeout_cleanup.py`, `test_docker_environment.py`, `test_docker_session_isolation.py`, `test_ensure_task_env.py`, `test_config_runtime_keys.py`) → 212 pasan. Tras cada ejecución, `docker ps -a --filter label=dockerai.managed=1` y `docker volume ls --filter label=dockerai.managed=1` vacíos.
+
+### Revisión
+
+Cinco revisores sobre el HEAD final, 0 bloqueantes (`mth review status` en la rama). Hicieron falta seis rondas. Todos los bloqueantes y los importantes de seguridad vinieron de `revisor-seguridad` y se corrigieron en la rama:
+
+- Bloqueantes: ficheros de credenciales montados por el backend, `snap_compat` heredado (quita `--init` y `no-new-privileges`), límites de cgroup omitidos en silencio si falla la sonda, y variables de passthrough inyectadas en cada `docker exec`.
+- Importantes: comprobar `Privileged`, `CapAdd`, namespaces y dispositivos; montajes y entorno por allowlist; perfiles `unconfined` y `sysctls`; binds comparados por par exacto origen-destino.
+
+Los cuatro bloqueantes vienen de comportamientos de `DockerEnvironment` que ninguna clave `TERMINAL_*` desactiva. La rama queda subida y sin integrar.
+
+### Límites de la alternativa A (modos de fallo descubiertos)
+
+| Límite | Efecto | Evidencia | Con la alternativa B |
+|---|---|---|---|
+| Sonda de cgroup sin etiquetar | El primer hijo de cada proceso lanza un `docker run --rm <imagen> sleep 0` sin `dockerai.*` | `tools/environments/docker.py:452-495`, llamada en `:817` | No existe |
+| Binds del host no configurables | Skills y cachés de `~/.hermes` se montan siempre en solo lectura (y se crean en el host); con credenciales registradas, también los ficheros | `tools/environments/docker.py:552-576`, `:713` | Montajes solo desde el contrato |
+| Passthrough de entorno en cada `exec` | Hay que sustituir un método interno en la instancia del entorno | `tools/environments/docker.py:650`, `:1087-1124`; `tools/env_passthrough.py:32` (set global de proceso) | `exec` propio sin passthrough |
+| Reclamo por inactividad global | Tras `lifetime_seconds` (300 s) sin actividad el contenedor se borra y la siguiente orden crea otro sin el estado anterior | `tools/terminal_tool_lifecycle.py:134-176`; lee el entorno del proceso, no la política del hijo | Ciclo de vida propio |
+| Ventana residual en timeout | Un worker que ya pasó la lectura de política antes del envenenamiento podría crear un contenedor tras `release` (no reproducido; lo acota el reclamo por inactividad) | `tools/terminal_tool.py:1292-1320` (`_acquire_env`) | Registro propio |
+| Etiquetas y nombre fijos | `hermes-agent=1` y `hermes-<uuid8>` siempre; las `dockerai.*` solo por `docker_extra_args` | `tools/environments/docker.py:754-766` | Etiquetas y nombre propios |
+| Sin `DOCKER_HOST` ni `--runtime` por tarea | El engine es el del proceso (hereda `DOCKER_HOST` y `DOCKER_CONTEXT`); `--runtime` solo por `docker_extra_args` | Sección 4.1 g) | Por invocación |
+| Verificación después de crear | El contenedor existe y ejecuta el init de sesión de upstream antes de verificarse; si falla la verificación se elimina | `tools/container_runner/lifecycle.py` (`prepare`) | Se valida el `docker run` antes de crearlo |
+| Hijos enrutados a otro perfil, `worktree_isolation`, `proxy.enabled` | Rechazados: la política del hijo se sustituiría | `tools/delegate_tool_routes.py:145` | Igual de rechazables, o soportados con política propia |
+| Acoplamiento a internos privados | `_creation_locks`, `_resolve_container_task_id`, `_resolve_passthrough_env` en la instancia | `tools/container_runner/lifecycle.py` | Solo `BaseEnvironment` y los dos enganches |
+
+Sin verificar: hijos con un `AIAgent` real (los tests usan agentes dobles por el camino real de `_run_single_child`); delegación paralela y en segundo plano (el paso del ContextVar se dedujo leyendo `tools/delegate_tool_dispatch.py:176` y `tools/async_delegation.py`); usuario no root (el sandbox corre como el usuario de la imagen, con capacidades reducidas).
 
 ## 6. Tamaño real del cambio (paso 4)
 
-Pendiente (fase 5).
+### Actividad de upstream
+
+Upstream integra unos 1300 commits sin merges al día (`git rev-list --no-merges --count 8719a66ef8..95fc3e668f` → 1300 en ~26 h) y 13 288 commits en 30 días (`git rev-list --count --since=2026-10-11 95fc3e668f`). Commits que tocan cada fichero de enganche (`git rev-list --count --since=<fecha> 95fc3e668f -- <fichero>`):
+
+| Fichero | 7 días | 30 días | 90 días | Líneas | Riesgo |
+|---|---|---|---|---|---|
+| `tools/delegate_tool_child_run.py` | 4 | 15 | 62 | 1183 | alto |
+| `tools/delegate_tool.py` | 5 | 20 | 123 | 956 | alto |
+| `toolsets.py` | 1 | 14 | 73 | 507 | medio |
+| `tools/delegate_tool_toolsets.py` | 0 | 1 | 14 | 123 | bajo |
+| `hermes_cli/config_runtime_keys.py` | 0 | 8 | 8 | 119 | bajo |
+| `hermes_cli/config_defaults.py` | 20 | 73 | 471 | 3108 | alto (y por encima del tope de líneas) |
+| `hermes_cli/main.py` | 8 | 52 | 428 | 3451 | alto |
+| `gateway/run.py` / `gateway/run_startup.py` | 17 / 10 | 61 / 34 | 611 / 164 | 5193 / 2000 | alto |
+| `tools/mcp_tool_lifecycle.py` | 0 | 5 | 41 | 432 | bajo |
+| `tools/terminal_tool_backends.py` | 0 | 5 | 25 | 403 | bajo |
+| `tools/environments/docker.py` | 0 | 8 | 49 | 1394 | medio |
+
+El riesgo depende más del punto exacto que del fichero: los enganches de F-001 son líneas sueltas al final de bloques estables (`seed_workspace` y `cleanup` no cambiaron de contenido en el rango de la sincronización, sección 3).
+
+### Por cambio
+
+| ID | Ficheros de upstream | Líneas estimadas en upstream | Código propio | Riesgo | Notas |
+|---|---|---|---|---|---|
+| F-001 | `tools/delegate_tool_child_run.py`, `hermes_cli/config_runtime_keys.py` | 5 (medido en el prototipo) | Paquete `tools/container_runner/` | alto en un fichero, por actividad; conflictos de 2 líneas | Con la alternativa B, mismos enganches |
+| F-002 | `hermes_cli/main.py`; `gateway/run_startup.py` si se cubre el gateway | 2-6 | Módulo de contratos | alto, por actividad | Ningún plugin puede abortar el arranque |
+| F-003 | `tools/delegate_tool.py` (`_build_children`) | 1-5 | Plugin proveedor de delegación | alto, por actividad | `acceptance` obligatorio: en `route_task` (0 líneas) o en el schema (+3) |
+| F-004 | `tools/delegate_tool.py`, `toolsets.py` | 5-15 | Hook `pre_tool_call` en plugin | alto / medio | `delegation.inherit_mcp_toolsets: false` por configuración |
+| F-005 | Ninguno previsto | 0 | Lanzador de MCP en contenedor | — | Upstream ya tiene `lazy` e `idle_timeout_seconds` |
+| F-006 | `tools/delegate_tool_child_run.py` | 0-2 | Dentro de `tools/container_runner/` | alto | Depende de F-001 |
+| F-007 | Ninguno | 0 | Proveedor de capacidad | — | Se pide en el enganche de creación de F-001 |
+| F-008 | Ninguno | 0 | — | — | Absorbible por el proveedor de F-003 (`route_task`) |
+| F-009 | Ninguno | 0 | Dockerfile propio | — | Obstáculo: `docker/build_agent.py:21` exige frontends |
+| F-010 | Ninguno con B; con A, internos de `tools/environments/docker.py` | 0 con B | Interfaz `ExecutionBackend` y backend Docker propio | — con B | Con A habría que tocar internos de upstream |
+
+Total estimado: unas 15-35 líneas en 5-7 ficheros de upstream, todas detrás de flags y en puntos de enganche. El resto es código propio del fork.
 
 ## 7. Resultado propuesto y decisión
 
-Pendiente (fase 5). La decisión es de Gorka.
+**La decisión es de Gorka.** Propuesta, con la tabla de resultados del [procedimiento 07](procedure/07-validacion-inicial.md#resultados-posibles):
+
+| Resultado posible | ¿Se da? | Evidencia |
+|---|---|---|
+| El cambio es localizado | **Sí, en la delegación.** Un contenedor por tarea se consigue con dos enganches de dos líneas en `_ChildRun`, sin tocar el bucle de delegación | Sección 5; `git diff origin/development...feat/validation-prototype -- tools/delegate_tool_child_run.py` |
+| Exige tocar el bucle de delegación | No | Ídem |
+| No es viable sobre el backend existente | **Parcialmente.** Funciona, pero solo con fallo cerrado ante configuraciones habituales y con acoplamiento a internos de `DockerEnvironment` (tabla de límites de la sección 5) | Sección 5, límites de la alternativa A |
+| Un runtime alternativo no soporta `docker exec` o los montajes | Sin determinar: `runsc` y Kata no están disponibles en esta máquina | Sección 8 |
+
+**Propuesta:** continuar con F-001 a F-008 según la hoja de ruta. La suposición se confirma en lo que se juega: la delegación no se reescribe. Pero el sandbox se construye como módulo propio (alternativa B) en lugar de sobre `DockerEnvironment`.
+
+### Decisión estructural: cómo se crea el sandbox
+
+| | A. Reutilizar `DockerEnvironment` | B. Módulo propio sobre `BaseEnvironment` |
+|---|---|---|
+| Enganches en upstream | Los dos de `_ChildRun` | Los mismos dos |
+| Código propio | Menor: política e inspección | Mayor: `docker run`, `docker exec`, ciclo de vida; reutiliza `BaseEnvironment` (`tools/environments/base.py:263`) para `execute()` y el snapshot de shell |
+| Control de montajes, entorno, etiquetas, nombre, usuario | Indirecto, con rechazos y verificación posterior | Directo, desde el contrato |
+| `DOCKER_HOST` y `--runtime` por tarea (F-010) | No | Sí |
+| Acoplamiento a internos | `_creation_locks`, `_resolve_passthrough_env`, sonda de cgroup, binds de skills, reclamo por inactividad | Solo `BaseEnvironment` y su contrato de `cleanup()` (`cleanup_stops_processes` tras la sincronización) |
+| Riesgo de sincronización | Cambios en `tools/environments/docker.py` (49 commits en 90 días) pueden romper el aislamiento en silencio; la inspección posterior lo detectaría y fallaría cerrado | Cambios en `BaseEnvironment` (67 commits en 90 días) afectan a la interfaz, no al aislamiento |
+
+Recomendación: **B**. Es un ADR para DOckerAI (los ADR del fork viven allí). Propuesta, sin escribir en ese repositorio:
+
+> **ADR-00xx · El sandbox por tarea es un backend propio del fork.** Contexto: la validación inicial (este informe) muestra que reutilizar `DockerEnvironment` exige rechazar credenciales, passthrough, proxy y perfiles enrutados y verificar el contenedor después de crearlo, porque el backend añade montajes, variables y sondas que la configuración no controla. Decisión: el runner de F-001 crea y ejecuta el sandbox con un backend propio derivado de `BaseEnvironment`, y la delegación lo usa mediante los dos enganches de `_ChildRun`. Consecuencias: más código propio; control directo de montajes, entorno, etiquetas, runtime y engine; base de `ExecutionBackend` para F-010; la verificación posterior del prototipo se conserva como defensa en profundidad.
+
+### Correcciones de las specs
+
+Aplicadas en [02 · Cambios sobre upstream](02-cambios-sobre-upstream.md), con su motivo:
+
+| Spec | Corrección | Motivo |
+|---|---|---|
+| F-001 | El runner verifica el contenedor real tras crearlo y falla cerrado; ninguna variable con secretos tampoco en cada `docker exec`; ningún montaje que no venga del contrato | Modos de fallo descubiertos: el backend de upstream monta ficheros de credenciales, inyecta passthrough en cada `exec` y omite límites en silencio (sección 5) |
+| F-001 | Etiqueta `dockerai.sandbox-id` | Dos IDs de tarea pueden coincidir una vez saneados y truncados como etiqueta (63 caracteres), y la limpieza borraría el contenedor de otra tarea |
+| F-001 | Lista de modos de fallo y tabla de criterios verificables, cada uno con su eval de [04](04-medicion-y-ci.md#evals-del-mecanismo) | La spec no tenía criterios verificables; se alinean con los tests del prototipo |
+| F-001 | «Diferencia con upstream» precisa cómo se comparte el contenedor | Supuesto incompleto: con Docker persistente el hijo comparte por la clave de perfil, no por el alias (sección 4.1 b) |
+| F-002 | Impedir el arranque necesita un enganche en el núcleo | Un plugin no puede abortar el arranque (sección 4.2) |
+| F-003 | Dos requisitos ya los cumple upstream; `acceptance` obligatorio se valida al enrutar o con un cambio pequeño en el schema | Sección 4.2 |
+| F-004 | Requiere `delegation.inherit_mcp_toolsets: false` | Con el valor por defecto, upstream vuelve a añadir los toolsets MCP del agente |
+| F-005 | Alcance reducido a lo que falta | Upstream ya tiene arranque diferido y parada por inactividad |
+| F-006 | `volume-subpath` verificado con Engine 29.3.1 y `runc` | Sonda real (sección 5) |
+| F-008 | Se limita a leer `model` del contrato desde el proveedor de F-003 | Upstream ya permite modelo por tarea |
+| F-009 | Dockerfile propio; obstáculo del script de build | El `Dockerfile` de upstream no admite una imagen slim por configuración |
+
+No se ha encontrado ningún supuesto falso que invalide un F-xxx. Los parcialmente absorbidos por upstream (F-005 y F-008, y parte de F-003) siguen como `propuesto`, con el alcance reducido.
+
+### Acciones para Gorka
+
+1. Integrar `chore/test-command` (toca `.claude/`): fija `commands.test`.
+2. Integrar `sync/upstream-20261110` con el resumen de PR preparado y crear el tag `upstream-sync-20261110`. Después, `mth sync` en cada rama abierta.
+3. Decidir el resultado de la validación (esta sección) y, si se acepta B, escribir el ADR en DOckerAI.
+4. Decidir qué hacer con `feat/validation-prototype`: integrarla como base de F-001 o dejarla como evidencia y reescribir el sandbox con B.
 
 ## 8. Pendientes y acciones denegadas
 
@@ -302,6 +442,8 @@ Pendiente (fase 5). La decisión es de Gorka.
 |---|---|---|
 | Repetir el prototipo con gVisor (`runsc`) | El daemon solo tiene registrado `runc`; no se instalan runtimes en esta sesión | `docker info --format '{{range $k,$v := .Runtimes}}{{$k}} {{end}}'` → `io.containerd.runc.v2 runc` (Docker Engine 29.3.1) |
 | Repetir el prototipo con Kata | Sin runtime Kata registrado y sin KVM en el host (WSL2) | `ls /dev/kvm` → `No such file or directory` |
+| Escaneo de secretos (`gitleaks`) y SAST de reglas (`semgrep`) del prototipo y del rango sincronizado | No instalados en la máquina; no se instalan en esta sesión. `bandit` sí se ejecutó: solo avisos bajos (B404, B603) | `command -v gitleaks semgrep` sin resultado |
+| Probar el prototipo con un `AIAgent` real, en delegación paralela y en segundo plano | Los tests usan agentes dobles por el camino real de `_run_single_child`; el paso del ContextVar en paralelo y en segundo plano se dedujo del código | Sección 5 |
 
 ## Registro de avance
 
@@ -310,4 +452,6 @@ Pendiente (fase 5). La decisión es de Gorka.
 | 2026-11-10 | Arranque | hecho | Documentación del fork, principios y `AGENTS.md` de upstream leídos. `mth status`: rama `development`. `mth doctor`: todo correcto salvo dos avisos esperados (`commands.test` vacío y `ci.required = false`). Rama `chore/validation-findings` creada con `mth branch`. |
 | 2026-11-10 | 1 · Entorno y línea base | hecho | Entorno aprovisionado en `~/hermes-dev-data`. Línea base registrada en la sección 2. Rama `chore/test-command` subida sin integrar. |
 | 2026-11-11 | 2 · Sincronización | hecho | Rama `sync/upstream-20261110` subida y revisada (0 bloqueantes), sin integrar. Línea base sin regresiones. Detalle en la sección 3. |
-| 2026-11-11 | 3 · Localización | hecho | Sección 4 completada. Primer borrador de `fork/upstream-paths.yaml`. Entradas F-001 a F-010 en `FORK_CHANGES.md` en estado propuesto. |
+| 2026-11-11 | 3 · Localización | hecho | Sección 4 completada. Primer borrador de `fork/upstream-paths.yaml`. Entradas F-001 a F-010 en `FORK_CHANGES.md` en estado propuesto. Integrada en `development` (PR #11). |
+| 2026-11-11 | 4 · Prototipo | hecho | Rama `feat/validation-prototype` subida, revisada por los cinco revisores (0 bloqueantes, seis rondas) y sin integrar. Detalle en la sección 5. |
+| 2026-11-11 | 5 · Evaluación y specs | hecho | Secciones 6 y 7, correcciones de las specs en el doc 02 y riesgo de conflicto de F-002 a F-010 en `FORK_CHANGES.md`. |
