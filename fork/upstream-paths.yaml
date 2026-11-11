@@ -4,8 +4,9 @@
 upstream_base: 8719a66ef8e7e2a1bd705d595767874c66fd8a48
 paths:
   - path: "tools/delegate_tool_child_run.py"
-    status: kept
-    reason: "enganche previsto de F-001 y F-006"
+    status: modified
+    changes: [F-001]
+    reason: "dos enganches en _ChildRun.seed_workspace y _ChildRun.cleanup; F-006 prevé otro"
   - path: "tools/delegate_tool.py"
     status: kept
     reason: "enganche previsto de F-003, F-004 y F-006"
@@ -17,13 +18,14 @@ paths:
     reason: "enganche previsto de F-004"
   - path: "hermes_cli/config_defaults.py"
     status: kept
-    reason: "enganche previsto de F-001; registro del flag. Tiene 3111 líneas, por encima del tope de 2000 del ratchet de código: añadir líneas exige compensarlas"
+    reason: "sin cambios previstos. Tiene 3111 líneas, por encima del tope de 2000 del ratchet de código: añadir líneas exige compensarlas"
   - path: "hermes_cli/config_runtime_keys.py"
-    status: kept
-    reason: "enganche previsto de F-001; alternativa a config_defaults.py para registrar el flag"
+    status: modified
+    changes: [F-001]
+    reason: "una entrada en CORE_RUNTIME_KEYS para la clave delegation.container_runner"
   - path: "tools/terminal_tool_backends.py"
     status: kept
-    reason: "enganche previsto de F-001 y F-010; solo con la alternativa A (reutilizar DockerEnvironment)"
+    reason: "enganche previsto de F-010; solo con la alternativa A (reutilizar DockerEnvironment)"
   - path: "tools/environments/docker.py"
     status: kept
     reason: "enganche previsto de F-010; solo con la alternativa A (reutilizar DockerEnvironment)"
