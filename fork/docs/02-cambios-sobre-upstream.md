@@ -2,7 +2,7 @@
 
 Especificación de cada cambio del fork. Cada uno tiene un ID estable, un flag de configuración, tests propios y una entrada en `FORK_CHANGES.md` ([formato](05-registro-de-divergencias.md)).
 
-> Los nombres de módulos internos de Hermes no se fijan aquí: se determinan durante la [validación inicial](procedure/07-validacion-inicial.md) y se registran en el [mapa de rutas](06-mapa-de-rutas.md).
+> Los módulos de upstream implicados en cada cambio se determinaron en la [validación inicial](procedure/07-validacion-inicial.md) y se listan al final de cada sección. El detalle con líneas está en el [informe de validación](validation-report.md#4-localización-en-el-código-paso-2) y la clasificación de rutas en el [mapa de rutas](../upstream-paths.yaml).
 
 ## Modelo de ejecución (contexto común)
 
@@ -57,6 +57,8 @@ Consecuencias:
 
 **Diferencia con upstream:** upstream comparte el contenedor del padre entre subagentes; aquí cada tarea tiene el suyo.
 
+**Módulos de upstream implicados:** `tools/delegate_tool_child_run.py` (`_ChildRun.seed_workspace`, `_ChildRun.cleanup`), `tools/terminal_tool.py` (`register_task_env_overrides`, `clear_task_env_overrides`), `tools/terminal_tool_lifecycle.py` (`cleanup_vm`), `tools/environments/docker.py` y `tools/environments/base.py` (`BaseEnvironment`), `hermes_cli/config_defaults.py` o `hermes_cli/config_runtime_keys.py` (registro del flag).
+
 ---
 
 ## F-002 · Registro de contratos de subagente
@@ -77,6 +79,8 @@ valores por defecto  <  contrato del subagente  <  claves bloqueadas por el agen
 Las claves bloqueadas (`network`, `mcp_allow`, `mounts`, `image`, `privileged` y, con F-010, `execution`) no pueden ampliarse desde capas inferiores. Una ampliación se **rechaza**, no se corrige en silencio.
 
 El formato del contrato se especifica en DOckerAI: `docs/specs/subagent-contract.md`.
+
+**Módulos de upstream implicados:** `hermes_cli/main.py` (`main()`), `gateway/run_startup.py` y `gateway/run.py` (arranque del gateway), `hermes_cli/config.py` (`validate_config_structure`).
 
 ---
 
@@ -102,6 +106,8 @@ delegate_task(tasks=[
 ])
 ```
 
+**Módulos de upstream implicados:** `tools/delegate_tool.py` (`DELEGATE_TASK_SCHEMA`, `_build_dynamic_schema_overrides`, `_build_children`), `agent/delegation_provider.py` (`DelegationProvider.task_parameters`), `tools/delegate_tool_routes.py`, `plugins/delegation/`.
+
 ---
 
 ## F-004 · Filtrado de tools y MCPs por contrato
@@ -113,6 +119,8 @@ delegate_task(tasks=[
 - `mcp_allow` debe ser un subconjunto de los MCPs asignados a su agente. En caso contrario, el contrato es inválido.
 - Las llamadas MCP salen del contenedor del agente, no del sandbox. Los sandboxes no están en la red de los MCPs.
 - La salida de un MCP se trata como dato no confiable.
+
+**Módulos de upstream implicados:** `tools/delegate_tool.py` (`_build_children`), `tools/delegate_tool_toolsets.py` (`_resolve_child_toolsets`), `toolsets.py` (`agent_tool_drops`), `tools/mcp_tool_registration.py` (filtro `tools.include/exclude`), `hermes_cli/plugins.py` (hook `pre_tool_call`), `model_tools.py` (puente Tool Search).
 
 ---
 
@@ -129,6 +137,8 @@ delegate_task(tasks=[
 - El arranque pasa por el mismo proxy del socket que F-001, con una allowlist de imágenes MCP declaradas.
 
 **Alternativa a evaluar antes de implementar:** el MCP Gateway de Docker, si cubre el arranque bajo demanda, la parada y la limpieza.
+
+**Módulos de upstream implicados:** `tools/mcp_tool_discovery.py` (`lazy`, `_get_connected_server_for_call`), `tools/mcp_tool_server_run.py` y `tools/mcp_tool_health.py` (`idle_timeout_seconds`), `tools/mcp_tool_lifecycle.py` (parada), `hermes_cli/cli_shutdown.py`, `tools/mcp_schema_cache.py`.
 
 ---
 
@@ -159,6 +169,8 @@ El montaje de subrutas usa `volume-subpath`, que requiere una versión reciente 
 
 **Engines remotos (F-010):** un volumen con nombre solo existe en su engine. Si el sandbox corre en un engine con `artifacts: transfer`, el runner crea un volumen por tarea en ese engine, copia `/input` a través de la API de Docker antes de arrancar, copia `/output` de vuelta cuando el contenedor ha terminado (aplicando `max_size` durante la copia) y genera el manifiesto en local. Las reglas 1 a 6 no cambian.
 
+**Módulos de upstream implicados:** `tools/delegate_tool.py` (`_run_single_child`), `tools/delegate_tool_child_run.py` (`_build_result_entry`), `tools/environments/docker.py` (`_mount_args`, `docker_volumes`, `docker_extra_args`).
+
 ---
 
 ## F-007 · Proveedor de capacidad
@@ -169,6 +181,8 @@ El montaje de subrutas usa `volume-subpath`, que requiere una versión reciente 
 - Implementación inicial: `FixedCapacity`, con un límite por agente, un límite por engine (F-010) y un límite global. Cada runtime puede declarar un peso (`weight`, por defecto 1) para que un sandbox en microVM consuma más capacidad que un contenedor.
 - La interfaz admite en el futuro una implementación adaptativa que use métricas en tiempo real (CPU, memoria, rate limits del LLM, memoria de GPU para modelos locales), con histéresis para evitar oscilaciones. Cambiar de implementación no requiere tocar el runner.
 - Expone métricas: permisos concedidos, tareas en cola, tiempo de espera.
+
+**Módulos de upstream implicados:** `tools/delegate_tool_dispatch.py` (pool por lote), `tools/delegate_tool_tasks.py` (límite `delegation.max_concurrent_children`), `tools/async_delegation.py` (capacidad en segundo plano).
 
 ---
 
@@ -182,6 +196,8 @@ El montaje de subrutas usa `volume-subpath`, que requiere una versión reciente 
 
 Si upstream ya permite elegir modelo en subagentes delegados, este cambio se limita a leerlo del contrato.
 
+**Módulos de upstream implicados:** `agent/delegation_provider.py` (`route_task`, `ROUTE_KEYS`), `hermes_cli/config_defaults.py` (`delegation.model`, `delegation.provider`).
+
 ---
 
 ## F-009 · Imagen slim
@@ -194,6 +210,8 @@ Si upstream ya permite elegir modelo en subagentes delegados, este cambio se lim
 - Se publica con digest y metadatos de procedencia.
 
 Este cambio reduce la imagen, no el repositorio. La eliminación de código es un proceso separado ([07 · Purga](07-purga.md)).
+
+**Módulos de upstream implicados:** `Dockerfile`, `docker/` (s6-overlay, `main-wrapper.sh`, `stage2-hook.sh`, `build_agent.py`), `scripts/build/inputs.py`, `.dockerignore`.
 
 ---
 
@@ -358,3 +376,5 @@ Conclusión: hoy `sbx` no cumple los requisitos 1, 6 y 7. La interfaz deja la pu
 - Un runtime no registrado deja el tipo no disponible y no degrada.
 - El reaper limpia en todos los engines.
 - La transferencia de artefactos aplica `max_size`.
+
+**Módulos de upstream implicados:** `tools/environments/docker.py` (`find_docker`, `DockerEnvironment`), `tools/environments/base.py` (`BaseEnvironment`), `tools/terminal_tool_backends.py` (`_ENV_BUILDERS`), `agent/terminal_env_provider.py` y `agent/terminal_env_registry.py` (backends de plugin), `hermes_cli/config_defaults.py` (`docker_extra_args`).
