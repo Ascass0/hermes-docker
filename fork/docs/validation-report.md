@@ -224,7 +224,7 @@ No hay ninguna mención al MCP Gateway de Docker en el código de Python de upst
 | Pregunta | Respuesta | Ubicación |
 |---|---|---|
 | ¿Binario o SDK? | Binario. `find_docker()`: `HERMES_DOCKER_BINARY`, luego `docker`, luego `podman`, luego rutas de macOS | `tools/environments/docker.py:285-304` |
-| ¿Se lee `DOCKER_HOST`? | No. El código de ejecución no lo lee ni lo fija (`grep -rn DOCKER_HOST tools/ agent/ hermes_cli/ gateway/`); se hereda del entorno del proceso. La única aparición es el patrón de aprobación que exige consentimiento a un comando del agente que redirige el daemon (`DOCKER_HOST=`, `docker -H`, `--context`; `tools/approval_detection.py:595-599`) | `tools/environments/remote_common.py:71-74` (`{**os.environ, **values}`) |
+| ¿Se lee `DOCKER_HOST`? | No. El código de ejecución no lo lee ni lo fija (`grep -rn DOCKER_HOST tools/ agent/ hermes_cli/ gateway/`); se hereda del entorno del proceso. La única aparición es el patrón de aprobación que exige consentimiento a un comando del agente que redirige el daemon (`DOCKER_HOST=`, `docker -H`, `--context`; `tools/approval_detection.py:594-599`) | `tools/environments/remote_common.py:71-74` (`{**os.environ, **values}`) |
 | ¿Por invocación? | No. Las tres llamadas con `env=` copian `os.environ` | `tools/environments/docker.py:1049`, `:1127`, `:1165` |
 | ¿`-H` o `--context`? | No hay | `tools/environments/docker.py` |
 | ¿Varios engines? | El concepto no existe: un binario y un entorno por proceso | — |
