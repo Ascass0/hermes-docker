@@ -43,7 +43,7 @@ Fallos preexistentes por área (no se corrigen en el fork): `hermes_cli` 41, `he
 - Ninguno toca delegación, backend Docker de terminal, toolsets ni MCP. Los cuatro de `tests/tools/` son `test_fal_sdk.py` (falta el extra `fal`), `test_termux_api_detection.py`, `test_voice_mode.py` y `test_voice_wsl_pipewire.py`.
 - Tres ficheros no se importan por extras no instalados: `keyring` (dos) y `fal_client`.
 - Parte de los fallos de `hermes_cli` depende de la máquina: los tests que crean tags en repos temporales fallan con la configuración global `tag.gpgsign=true` (`git config --global --get tag.gpgsign` → `true`; `tests/hermes_cli/test_web_server_git.py`: `Command '['git', 'tag', 'v0']' returned non-zero exit status 1`).
-- La suite deja cinco directorios sin seguimiento en la raíz del repo (`default/`, `fixture/`, `owned/`, `p/`, `target/`), con la estructura de un `HERMES_HOME` vacío. Se borraron tras la ejecución.
+- La suite deja directorios sin seguimiento en la raíz del repo (`default/`, `fixture/`, `owned/`, `p/`, `target/`), con la estructura de un `HERMES_HOME` vacío. Se borran tras cada ejecución (`git status --short` los muestra como `??`).
 
 ### Comando de test acotado
 
@@ -59,7 +59,7 @@ Rama `sync/upstream-20261110` (HEAD `49aaa95a22`), subida y **sin integrar**: la
 | Merge | Commit `b326c10441`, sin rebase y sin conflictos | `git log --merges -1 sync/upstream-20261110` |
 | Rango | 1300 commits sin merges, 1138 ficheros (+34 162, −3791 líneas) | `git rev-list --no-merges --count 8719a66ef8..95fc3e668f`; `git diff --shortstat 8719a66ef8 95fc3e668f` |
 | Filtrado | Ninguno: en esa rama no hay mapa de rutas ni rutas `modified` o `removed`, así que todo cuenta como `kept` ([06 · Mapa de rutas](06-mapa-de-rutas.md)) | `git diff --name-only 8719a66ef8 development | cut -d/ -f1 | sort -u` solo lista `.claude/`, `fork/` y `FORK_CHANGES.md` |
-| Aplicados, adaptados, descartados | Todo el rango aplicado por el merge; ninguno adaptado ni descartado | Resumen del PR (ver abajo) |
+| Aplicados, adaptados, descartados | Todo el rango aplicado por el merge; ninguno adaptado ni descartado, porque no hay F-xxx implementados | `git diff --name-only 8719a66ef8 95fc3e668f -- .claude fork FORK_CHANGES.md`, vacío: el rango no toca rutas del fork |
 
 ### Commits de seguridad recibidos
 
@@ -88,13 +88,26 @@ Ningún F-xxx queda absorbido por el rango. Cambios en los ficheros de enganche 
 
 ### Línea base sobre la rama
 
-Pendiente: la suite completa se está ejecutando sobre la rama con el mismo comando de la [sección 2](#línea-base-suite-completa). Los tests acotados de delegación, Docker, toolsets y MCP pasan en la rama: 14 ficheros, 449 tests, 0 fallos (informe de `dev-sync`).
+Mismo comando que en la [sección 2](#línea-base-suite-completa), sobre `49aaa95a22`:
+
+| Métrica | `development` (`17929cefad`) | `sync/upstream-20261110` (`49aaa95a22`) |
+|---|---|---|
+| Duración (16 workers) | 3541,5 s | 3247,2 s |
+| Ficheros | 7390 | 7460 |
+| Tests | 74 108 pasan, 154 fallan, 23 errores, 1027 omitidos | 75 289 pasan, 155 fallan, 25 errores, 1043 omitidos |
+| Ficheros con fallo | 89 (3 en importación), 7 inestables | 66 (3 en importación), 9 inestables |
+
+Comparación por fichero (lista de fallos de cada ejecución, `comm` entre ambas):
+
+- 29 ficheros que fallaban en `development` pasan en la rama (14 de `hermes_cli`, 13 de `pm` y 2 de `scripts`): 89 − 29 + 6 = 66.
+- 6 ficheros fallan solo en la rama: `tests/ci/test_plugin_catalog_ci_confinement.py`, `tests/hermes_cli/test_plugins_cmd_catalog.py`, `tests/hermes_cli/test_update_parked_branch_guard.py`, `tests/hermes_cli/test_update_post_pull_syntax_guard.py`, `tests/hermes_cli/test_update_zip_two_phase.py` y `tests/scripts/test_release_entrypoint.py`. Cuatro llegaron al tope de tiempo por fichero (300-627 s) con la suite en paralelo. Ejecutados solos sobre la rama pasan los seis: `scripts/run_tests.sh <los 6 ficheros>` → `6 files, 221 tests passed, 0 failed`. No son regresiones del merge.
+- Ningún fallo toca delegación, backend Docker de terminal, toolsets ni MCP. Los cuatro de `tests/tools/` son los mismos que en `development`.
 
 ### Revisión y entrega
 
 - `verificador` y `revisor-seguridad`: 0 bloqueantes sobre `49aaa95a22` (`mth review status` en la rama).
 - La rama lleva la cabecera de `FORK_CHANGES.md` actualizada y el fragmento `fork/changes/sync-upstream-20261110.md`.
-- El resumen del PR (aplicados, adaptados, descartados, commits de seguridad, impacto y rutas nuevas) está preparado fuera del repositorio, en `/home/gorka/hermes-docker.worktrees/handoff/sync-upstream-20261110-pr.md`, listo para `mth integrate --summary-file`.
+- El resumen del PR (aplicados, adaptados, descartados, commits de seguridad, impacto y rutas nuevas) se entrega a Gorka para `mth integrate --summary-file`; al integrar queda en el PR. Los commits de seguridad y el impacto de este informe salen de él.
 - El tag `upstream-sync-20261110` se crea al integrar ([procedimiento 01](procedure/01-sincronizacion-upstream.md)).
 
 ## 4. Localización en el código (paso 2)
@@ -125,7 +138,7 @@ Todas las referencias son `ruta:línea` del commit base. Las que aparecen como `
 | Copia el cwd del padre y registra el alias hijo → padre | `tools/delegate_tool_child_run.py:833-837` → `tools/terminal_tool.py:373` (`register_container_alias`) |
 | La clave del contenedor se resuelve en `_resolve_container_task_id`. El alias solo se sigue con aislamiento por sesión (Docker y `container_persistent: false`) | `tools/terminal_tool.py:517`, `:543-544`; predicado en `:407-431` |
 | Con Docker persistente, hijo y padre comparten contenedor por la clave de perfil o `default`, sin alias | `tools/terminal_tool.py:562-565` |
-| Terminal, ficheros y `execute_code` resuelven el mismo entorno en `_active_environments` | `tools/terminal_tool.py:1292` (`_acquire_env`); `tools/file_tools.py:266` (`_create_terminal_env_for_file_ops`); `tools/code_execution_tool.py:411-418` |
+| Terminal, ficheros y `execute_code` resuelven el mismo entorno en `_active_environments` | `tools/terminal_tool.py:1292` (`_acquire_env`); `tools/file_tools.py:269` (`_create_terminal_env_for_file_ops`); `tools/code_execution_tool.py:411-418` |
 | Cierre del hijo: `child.close()` → `cleanup_vm(session_id)` sin `force_remove`, no con `child_task_id` | `tools/delegate_tool_child_run.py:113`, `:1128`; `run_agent.py:945-950`; `agent/client_lifecycle.py:136`; `tools/terminal_tool_lifecycle.py:292` |
 
 #### c) `register_task_env_overrides()`
@@ -134,7 +147,7 @@ Todas las referencias son `ruta:línea` del commit base. Las que aparecen como `
 - Qué cuenta como señal de aislamiento: cualquier clave `*_image` o `env_type` (`:393-404`, `_has_isolation_overrides`). Con ella `_resolve_container_task_id` devuelve la clave propia de la tarea (`:540-541`). Un override solo de `cwd` no aísla.
 - Qué se puede sobreescribir por tarea: imagen y `cwd` (`_select_image`, `:641`; `resolve_task_overrides`, `:615`).
 - El directorio `environments/` (RL y benchmark) no existe en el árbol base: `git ls-tree -d --name-only upstream-base-20261109 environments` no devuelve nada.
-- Llamantes que quedan (sin contar tests):
+- Llamantes en el árbol base (sin contar tests; `git grep -n register_task_env_overrides 8719a66ef8 -- . ':!tests'`):
 
 | Llamante | Qué registra |
 |---|---|
@@ -142,6 +155,8 @@ Todas las referencias son `ruta:línea` del commit base. Las que aparecen como `
 | `gateway/session_tui_side.py:282-283` (y `clear_task_env_overrides` en `:296-297`) | `cwd` |
 | `gateway/session_policy.py:1179-1183` | `cwd`, conservando los overrides vigentes |
 | `acp_adapter/session.py:97-98` | `cwd` |
+| `tui_gateway/methods_prompt.py:1245-1247` | `cwd` |
+| `tui_gateway/session_workdir.py:545` | `cwd` y `cwd_source` (y `host_workspace` con Docker sin montar el cwd, `:538-544`) |
 
 #### d) Backend Docker de terminal
 
@@ -200,7 +215,7 @@ Todas las referencias son `ruta:línea` del commit base. Las que aparecen como `
 | El puente Tool Search recalcula el catálogo con `get_tool_definitions(enabled_toolsets, disabled_toolsets)`, sin `agent_tool_drops` | `model_tools.py:724`, `:742-745` |
 | Hook `pre_tool_call` de plugin: puede bloquear una llamada | `hermes_cli/plugins.py:112`, `:1116-1170`; invocado en `model_tools.py:789-809` |
 
-No hay ninguna mención al MCP Gateway de Docker en el código de Python de upstream, en su documentación ni en `plugin-catalog/` salvo dos descripciones de terceros que usan «gateway» con otro sentido (`plugin-catalog/hireko.yaml`, `plugin-catalog/nvidia-broadcast.yaml`). Comando: `grep -rni "mcp.gateway" --include=*.py --include=*.md --include=*.yaml .`.
+No hay ninguna mención al MCP Gateway de Docker en el código de Python de upstream, en su documentación ni en `plugin-catalog/` salvo dos descripciones de terceros que usan «gateway» con otro sentido (`plugin-catalog/hireko.yaml`, `plugin-catalog/nvidia-broadcast.yaml`) y un comentario sobre procesos del gateway de Hermes (`tools/mcp_tool_lifecycle.py:80`). Comando: `grep -rni "mcp.gateway" --include=*.py --include=*.md --include=*.yaml .`.
 
 #### g) F-010: invocación de Docker, `docker_extra_args` y abstracción de backends
 
@@ -209,7 +224,7 @@ No hay ninguna mención al MCP Gateway de Docker en el código de Python de upst
 | Pregunta | Respuesta | Ubicación |
 |---|---|---|
 | ¿Binario o SDK? | Binario. `find_docker()`: `HERMES_DOCKER_BINARY`, luego `docker`, luego `podman`, luego rutas de macOS | `tools/environments/docker.py:285-304` |
-| ¿Se lee `DOCKER_HOST`? | No. No hay `DOCKER_HOST` en el código de ejecución (`grep` en `tools/ agent/ hermes_cli/ gateway/`). Se hereda del entorno del proceso | `tools/environments/remote_common.py:71-74` (`{**os.environ, **values}`) |
+| ¿Se lee `DOCKER_HOST`? | No. El código de ejecución no lo lee ni lo fija (`grep -rn DOCKER_HOST tools/ agent/ hermes_cli/ gateway/`); se hereda del entorno del proceso. La única aparición es el patrón de aprobación que exige consentimiento a un comando del agente que redirige el daemon (`DOCKER_HOST=`, `docker -H`, `--context`; `tools/approval_detection.py:595-599`) | `tools/environments/remote_common.py:71-74` (`{**os.environ, **values}`) |
 | ¿Por invocación? | No. Las tres llamadas con `env=` copian `os.environ` | `tools/environments/docker.py:1049`, `:1127`, `:1165` |
 | ¿`-H` o `--context`? | No hay | `tools/environments/docker.py` |
 | ¿Varios engines? | El concepto no existe: un binario y un entorno por proceso | — |
@@ -294,5 +309,5 @@ Pendiente (fase 5). La decisión es de Gorka.
 |---|---|---|---|
 | 2026-11-10 | Arranque | hecho | Documentación del fork, principios y `AGENTS.md` de upstream leídos. `mth status`: rama `development`. `mth doctor`: todo correcto salvo dos avisos esperados (`commands.test` vacío y `ci.required = false`). Rama `chore/validation-findings` creada con `mth branch`. |
 | 2026-11-10 | 1 · Entorno y línea base | hecho | Entorno aprovisionado en `~/hermes-dev-data`. Línea base registrada en la sección 2. Rama `chore/test-command` subida sin integrar. |
-| 2026-11-11 | 2 · Sincronización | hecho, salvo la comparación de la línea base | Rama `sync/upstream-20261110` subida y revisada (0 bloqueantes), sin integrar. Detalle en la sección 3. |
+| 2026-11-11 | 2 · Sincronización | hecho | Rama `sync/upstream-20261110` subida y revisada (0 bloqueantes), sin integrar. Línea base sin regresiones. Detalle en la sección 3. |
 | 2026-11-11 | 3 · Localización | hecho | Sección 4 completada. Primer borrador de `fork/upstream-paths.yaml`. Entradas F-001 a F-010 en `FORK_CHANGES.md` en estado propuesto. |

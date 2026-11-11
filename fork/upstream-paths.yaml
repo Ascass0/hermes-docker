@@ -5,40 +5,40 @@ upstream_base: 8719a66ef8e7e2a1bd705d595767874c66fd8a48
 paths:
   - path: "tools/delegate_tool_child_run.py"
     status: kept
-    reason: "enganche previsto de F-001 y F-006 (pasa a modified al implementarlo)"
+    reason: "enganche previsto de F-001 y F-006"
   - path: "tools/delegate_tool.py"
     status: kept
-    reason: "enganche previsto de F-003, F-004 y F-006 (pasa a modified al implementarlo)"
+    reason: "enganche previsto de F-003, F-004 y F-006"
   - path: "tools/delegate_tool_toolsets.py"
     status: kept
-    reason: "enganche previsto de F-004 (pasa a modified al implementarlo); solo si hace falta cambiar delegation.inherit_mcp_toolsets"
+    reason: "enganche previsto de F-004; solo si hace falta cambiar delegation.inherit_mcp_toolsets"
   - path: "toolsets.py"
     status: kept
-    reason: "enganche previsto de F-004 (pasa a modified al implementarlo)"
+    reason: "enganche previsto de F-004"
   - path: "hermes_cli/config_defaults.py"
     status: kept
-    reason: "enganche previsto de F-001 (pasa a modified al implementarlo); registro del flag. Tiene 3111 líneas, por encima del tope de 2000 del ratchet de código: añadir líneas exige compensarlas"
+    reason: "enganche previsto de F-001; registro del flag. Tiene 3111 líneas, por encima del tope de 2000 del ratchet de código: añadir líneas exige compensarlas"
   - path: "hermes_cli/config_runtime_keys.py"
     status: kept
-    reason: "enganche previsto de F-001 (pasa a modified al implementarlo); alternativa a config_defaults.py para registrar el flag"
+    reason: "enganche previsto de F-001; alternativa a config_defaults.py para registrar el flag"
   - path: "tools/terminal_tool_backends.py"
     status: kept
-    reason: "enganche previsto de F-001 y F-010 (pasa a modified al implementarlo); solo con la alternativa A (reutilizar DockerEnvironment)"
+    reason: "enganche previsto de F-001 y F-010; solo con la alternativa A (reutilizar DockerEnvironment)"
   - path: "tools/environments/docker.py"
     status: kept
-    reason: "enganche previsto de F-010 (pasa a modified al implementarlo); solo con la alternativa A (reutilizar DockerEnvironment)"
+    reason: "enganche previsto de F-010; solo con la alternativa A (reutilizar DockerEnvironment)"
   - path: "hermes_cli/main.py"
     status: kept
-    reason: "enganche previsto de F-002 (pasa a modified al implementarlo); validación de contratos al arrancar"
+    reason: "enganche previsto de F-002; validación de contratos al arrancar"
   - path: "gateway/run.py"
     status: kept
-    reason: "enganche previsto de F-002 (pasa a modified al implementarlo); solo si se cubre el gateway multiplexado"
+    reason: "enganche previsto de F-002; solo si se cubre el gateway multiplexado"
   - path: "gateway/run_startup.py"
     status: kept
-    reason: "enganche previsto de F-002 (pasa a modified al implementarlo); solo si se cubre el gateway multiplexado"
+    reason: "enganche previsto de F-002; solo si se cubre el gateway multiplexado"
   - path: "tools/mcp_tool_lifecycle.py"
     status: kept
-    reason: "enganche previsto de F-005 (pasa a modified al implementarlo); solo si se exige parada explícita de los MCP"
+    reason: "enganche previsto de F-005; solo si se exige parada explícita de los MCP"
   - path: ".github/**"
     status: excluded-from-image
     reason: ".dockerignore: `.github`"
