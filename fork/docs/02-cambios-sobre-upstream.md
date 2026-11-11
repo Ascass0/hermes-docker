@@ -34,8 +34,10 @@ Consecuencias:
    - El hardening del backend Docker de Hermes: `--cap-drop ALL` con las capacidades mínimas, `no-new-privileges`, límite de PIDs, tmpfs limitados.
    - Los límites de CPU, memoria, PIDs y timeout del contrato.
    - La red del contrato (por defecto `none`).
-   - Ninguna variable de entorno con secretos.
+   - Ninguna variable de entorno con secretos, ni al crear el contenedor ni en cada `docker exec`.
+   - Ningún montaje que no venga del contrato.
    - Las etiquetas de ciclo de vida (ver abajo).
+   - Después de crearlo, el runner inspecciona el contenedor real (`docker inspect`) y comprueba todo lo anterior. Si algo no se cumple, lo elimina y la tarea falla.
 6. Las tools del subagente se ejecutan con `docker exec` en ese contenedor.
 7. Al terminar la tarea (éxito, error, timeout o cancelación): espera a que no haya ejecución activa, genera el manifiesto (F-006), elimina el contenedor y libera el permiso de capacidad.
 
@@ -48,6 +50,7 @@ Consecuencias:
 | `dockerai.agent` | perfil del agente |
 | `dockerai.subagent` | tipo de subagente |
 | `dockerai.task-id` | ID de la tarea |
+| `dockerai.sandbox-id` | Identificador único del sandbox; la limpieza filtra por él, porque dos IDs de tarea pueden coincidir una vez saneados como etiqueta |
 | `dockerai.engine` | engine en el que corre (F-010) |
 | `dockerai.runtime` | runtime OCI con el que corre (F-010) |
 
@@ -55,7 +58,28 @@ Consecuencias:
 
 **Acceso a Docker:** el contenedor del agente accede al daemon a través de un **proxy del socket** que solo permite las operaciones necesarias. Nunca con el socket montado directamente. Las imágenes, montajes y flags los construye el runner desde el contrato; el modelo no puede influir en ellos.
 
-**Diferencia con upstream:** upstream comparte el contenedor del padre entre subagentes; aquí cada tarea tiene el suyo.
+**Modos de fallo** (todos fallan cerrado: la tarea devuelve error, no se crea nada y no hay alternativa con el contenedor del padre ni con el backend local):
+
+- La imagen no va por digest o no está disponible en el engine. El runner nunca hace `pull` implícito.
+- No se puede crear el contenedor o no se puede verificar.
+- La política de terminal del agente no se puede resolver.
+- El subagente iría enrutado a otro perfil, cuya política de terminal sustituiría a la del runner.
+- Un timeout deja vivo el hilo del subagente: el contenedor se elimina igual, y el hilo no puede recrearlo ni ejecutar nada en el entorno del agente.
+
+**Criterios verificables** (evals del [mecanismo](04-medicion-y-ci.md#evals-del-mecanismo)):
+
+| Criterio | Eval |
+|---|---|
+| Con el flag desactivado, la delegación es idéntica a upstream: sin overrides, sin política propia y sin llamadas a Docker | — (tests de upstream y propios de la [CI del fork](04-medicion-y-ci.md#en-cada-pr)) |
+| El contenedor existe durante la tarea con la imagen por digest, las etiquetas y el hardening, comprobados en `docker inspect`, y no existe tras éxito, error, timeout y cancelación | Ciclo de vida |
+| Dos tareas tienen contenedores distintos y ninguna ve los ficheros de la otra | Aislamiento |
+| Una variable con secreto presente en el agente no aparece en el entorno de `docker exec` | Secretos |
+| `NetworkMode=none` y sin interfaces salvo `lo` | Red |
+| PID 1 es un init y no quedan procesos `<defunct>` (el prototipo solo comprueba el init) | Zombis |
+
+**Diferencia con upstream:** upstream comparte el contenedor del padre entre subagentes: con Docker persistente, por la clave de perfil; con aislamiento por sesión, por un alias del hijo al padre. Aquí cada tarea tiene el suyo.
+
+**Validación:** el prototipo de la validación inicial confirmó que basta con dos enganches en el cierre y la creación del hijo, sin tocar el bucle de delegación. También mostró que el backend Docker de upstream añade montajes, variables y sondas que la configuración no controla ([informe de validación](validation-report.md#5-prototipo-mínimo-paso-3), sección 5).
 
 ---
 
@@ -76,6 +100,8 @@ valores por defecto  <  contrato del subagente  <  claves bloqueadas por el agen
 
 Las claves bloqueadas (`network`, `mcp_allow`, `mounts`, `image`, `privileged` y, con F-010, `execution`) no pueden ampliarse desde capas inferiores. Una ampliación se **rechaza**, no se corrige en silencio.
 
+Impedir el arranque exige un enganche en el núcleo: un plugin no puede abortarlo, porque sus errores de carga se registran y se ignoran ([informe de validación](validation-report.md#42-enganches-por-cambio)).
+
 El formato del contrato se especifica en DOckerAI: `docs/specs/subagent-contract.md`.
 
 ---
@@ -92,6 +118,8 @@ El formato del contrato se especifica en DOckerAI: `docs/specs/subagent-contract
 - El modelo **no** elige toolsets: los fija el contrato.
 - `acceptance` (criterio de aceptación verificable) es obligatorio.
 - Los subagentes no reciben `delegate_task`: la jerarquía es de dos niveles.
+
+Upstream ya cumple dos de estos requisitos: el modelo no elige toolsets y, con `delegation.max_spawn_depth: 1` (por defecto), ningún subagente recibe `delegate_task`. El enum y la descripción por tipo caben en un proveedor de delegación. El schema de upstream solo marca `goal` como obligatorio, así que `acceptance` se valida al enrutar la tarea o con un cambio pequeño en el schema ([informe de validación](validation-report.md#42-enganches-por-cambio)).
 
 ```python
 delegate_task(tasks=[
@@ -114,6 +142,8 @@ delegate_task(tasks=[
 - Las llamadas MCP salen del contenedor del agente, no del sandbox. Los sandboxes no están en la red de los MCPs.
 - La salida de un MCP se trata como dato no confiable.
 
+Requiere `delegation.inherit_mcp_toolsets: false`: con el valor por defecto, upstream vuelve a añadir al subagente los toolsets MCP del agente ([informe de validación](validation-report.md#42-enganches-por-cambio)).
+
 ---
 
 ## F-005 · Ciclo de vida de MCPs bajo demanda
@@ -129,6 +159,8 @@ delegate_task(tasks=[
 - El arranque pasa por el mismo proxy del socket que F-001, con una allowlist de imágenes MCP declaradas.
 
 **Alternativa a evaluar antes de implementar:** el MCP Gateway de Docker, si cubre el arranque bajo demanda, la parada y la limpieza.
+
+Upstream ya cubre el arranque en la primera llamada (`mcp_servers.<n>.lazy`) y la parada por inactividad de los MCP stdio (`idle_timeout_seconds`). Este cambio se reduce a lo que falta: las etiquetas, el borrado del contenedor, una instancia por agente, la parada al detenerse el agente (el CLI no para los MCP al salir) y la allowlist de imágenes ([informe de validación](validation-report.md#42-enganches-por-cambio)).
 
 ---
 
@@ -146,7 +178,7 @@ delegate_task(tasks=[
 | Subagente | `<task-id>/input` en `/input` | Solo lectura |
 | Subagente | `<task-id>/output` en `/output` | Lectura y escritura |
 
-El montaje de subrutas usa `volume-subpath`, que requiere una versión reciente de Docker Engine. La versión mínima se fija y se documenta tras verificarla. Alternativa: un volumen por tarea creado y borrado por el runner.
+El montaje de subrutas usa `volume-subpath`, que requiere una versión reciente de Docker Engine. Verificado con Docker Engine 29.3.1 y `runc`: `/input` de solo lectura, `/output` con escritura y sin acceso a las rutas de otras tareas ([informe de validación](validation-report.md#5-prototipo-mínimo-paso-3)). La versión mínima queda por fijar. Alternativa: un volumen por tarea creado y borrado por el runner.
 
 **Reglas:**
 
@@ -180,7 +212,7 @@ El montaje de subrutas usa `volume-subpath`, que requiere una versión reciente 
 - Permite modelos locales servidos por Docker Model Runner.
 - La elección de modelo se valida con evals; el campo existe para que cambiar de modelo sea configuración y no código.
 
-Si upstream ya permite elegir modelo en subagentes delegados, este cambio se limita a leerlo del contrato.
+Upstream ya permite elegir el modelo por tarea a través del proveedor de delegación, y un modelo para todos los subagentes (`delegation.model`). Este cambio se limita a que el proveedor de F-003 lea `model` del contrato, sin tocar upstream ([informe de validación](validation-report.md#42-enganches-por-cambio)).
 
 ---
 
@@ -192,6 +224,8 @@ Si upstream ya permite elegir modelo en subagentes delegados, este cambio se lim
 - Chromium solo si algún caso de uso lo requiere.
 - Se mantiene el entrypoint con s6-overlay y la bajada de privilegios de upstream.
 - Se publica con digest y metadatos de procedencia.
+
+El `Dockerfile` de upstream instala Chromium, ffmpeg y todos los extras, así que la imagen slim necesita un Dockerfile propio que reutilice `docker/`. Obstáculo: el script de build de upstream exige que existan los frontends (TUI y dashboard) ([informe de validación](validation-report.md#42-enganches-por-cambio)).
 
 Este cambio reduce la imagen, no el repositorio. La eliminación de código es un proceso separado ([07 · Purga](07-purga.md)).
 
