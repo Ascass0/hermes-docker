@@ -508,8 +508,10 @@ def test_child_scope_inherits_only_allowlisted_limits(monkeypatch):
 
 def _good_inspect(**overrides):
     info = {"Config": {"Image": DIGEST_IMAGE, "Env": ["PATH=/bin"]},
-            "HostConfig": {"CapDrop": ["ALL"], "SecurityOpt": ["no-new-privileges"], "PidsLimit": 256,
-                           "NetworkMode": "none", "ReadonlyRootfs": True, "Init": True},
+            "HostConfig": {"CapDrop": ["ALL"], "CapAdd": ["CAP_CHOWN", "CAP_DAC_OVERRIDE", "CAP_FOWNER", "CAP_SETGID"],
+                           "Privileged": False, "SecurityOpt": ["no-new-privileges"], "PidsLimit": 256,
+                           "NetworkMode": "none", "ReadonlyRootfs": True, "Init": True, "PidMode": "",
+                           "IpcMode": "private", "UsernsMode": "", "Devices": []},
             "Mounts": []}
     for path, value in overrides.items():
         section, _, key = path.partition(".")
@@ -554,6 +556,18 @@ def test_verification_accepts_a_fully_hardened_container(monkeypatch):
     ({"Config.Image": "debian@sha256:" + "cd" * 32}, "image is not"),
     ({"Config.Env": ["PATH=/bin", "HTTPS_PROXY=http://x"]}, "HTTPS_PROXY"),
     ({"Config.Env": ["PATH=/bin", "OPENAI_API_KEY=x"]}, "OPENAI_API_KEY"),
+    # F-001: allowlists, not blocklists.
+    ({"Config.Env": ["PATH=/bin", "FOO=bar"]}, "injected env FOO"),
+    ({"HostConfig.Privileged": True}, "privileged"),
+    ({"HostConfig.Privileged": None}, "privileged"),
+    ({"HostConfig.CapAdd": ["CAP_SYS_ADMIN"]}, "CapAdd"),
+    ({"HostConfig.CapAdd": ["NET_ADMIN", "CHOWN"]}, "CapAdd"),
+    ({"HostConfig.PidMode": "host"}, "PidMode"),
+    ({"HostConfig.PidMode": "container:abc"}, "PidMode"),
+    ({"HostConfig.IpcMode": "host"}, "IpcMode"),
+    ({"HostConfig.IpcMode": "container:abc"}, "IpcMode"),
+    ({"HostConfig.UsernsMode": "host"}, "UsernsMode"),
+    ({"HostConfig.Devices": [{"PathOnHost": "/dev/kmsg"}]}, "devices"),
 ])
 def test_verification_fails_closed_for_each_missing_hardening(monkeypatch, override, message):
     # F-001: upstream silently drops hardening (cgroup probe, snap compat, egress env); the live container decides.
@@ -569,18 +583,54 @@ def test_verification_ignores_secret_looking_env_that_comes_from_the_image(monke
     _verify()
 
 
+def test_verification_accepts_cap_add_without_prefix_and_namespace_modes(monkeypatch):
+    # F-001: Docker reports CAP_X; the allowlist normalizes with or without the prefix, and PidMode/IpcMode accept private/none.
+    _fake_docker(monkeypatch, _good_inspect(**{"HostConfig.CapAdd": ["chown", "CAP_SETUID"],
+                                               "HostConfig.PidMode": "private", "HostConfig.IpcMode": "none"}))
+    _verify()
+
+
+def _bind(source, dest="/root/.hermes/skills", rw=False, kind="bind"):
+    return {"Type": kind, "Source": str(source), "Destination": dest, "RW": rw}
+
+
 def test_verification_rejects_file_and_credential_binds(monkeypatch, tmp_path):
     # F-001: no bind may point at a registered credential file or at any regular file.
-    from tools.credential_files import _registered_files_var
-    cred = tmp_path / "token.json"
+    from hermes_constants import get_hermes_home
+    cred = get_hermes_home() / "token.json"
+    cred.parent.mkdir(parents=True, exist_ok=True)
     cred.write_text("{}")
-    mount = {"Type": "bind", "Source": str(cred), "Destination": "/root/.hermes/token.json"}
-    _fake_docker(monkeypatch, _good_inspect(Mounts=[mount]))
+    _fake_docker(monkeypatch, _good_inspect(Mounts=[_bind(cred, "/root/.hermes/token.json")]))
     with pytest.raises(ContainerRunnerError, match="file bind mount"):
         _verify()
-    skills_dir = {"Type": "bind", "Source": str(tmp_path), "Destination": "/root/.hermes/skills"}
-    _fake_docker(monkeypatch, _good_inspect(Mounts=[skills_dir]))
-    _verify()  # directory binds (skills, caches) are upstream's and stay allowed
+    skills = get_hermes_home() / "skills"
+    skills.mkdir(parents=True, exist_ok=True)
+    _fake_docker(monkeypatch, _good_inspect(Mounts=[_bind(skills), {"Type": "tmpfs", "Destination": "/tmp"}]))
+    _verify()  # read-only skills/cache directories under HERMES_HOME are upstream's and stay allowed
+
+
+def test_verification_mounts_are_an_allowlist(monkeypatch, tmp_path):
+    # F-001: volumes, writable binds, binds outside HERMES_HOME, other destinations and docker.sock all fail.
+    from hermes_constants import get_hermes_home
+    skills = get_hermes_home() / "skills"
+    skills.mkdir(parents=True, exist_ok=True)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    sock_dir = get_hermes_home() / "docker.sock"
+    sock_dir.mkdir(exist_ok=True)
+    cases = [
+        (_bind("/var/lib/docker/volumes/v/_data", kind="volume"), "volume mount"),
+        (_bind(skills, rw=True), "writable"),
+        ({"Type": "bind", "Source": str(skills), "Destination": "/root/.hermes/skills"}, "writable"),
+        (_bind(outside), "outside HERMES_HOME"),
+        (_bind(skills, "/etc"), "unexpected destination"),
+        (_bind(sock_dir, "/root/.hermes/skills"), "docker socket"),
+        (_bind("/var/run/docker.sock", "/var/run/docker.sock"), "docker socket"),
+    ]
+    for mount, message in cases:
+        _fake_docker(monkeypatch, _good_inspect(Mounts=[mount]))
+        with pytest.raises(ContainerRunnerError, match=message):
+            _verify()
 
 
 def test_verification_requires_exactly_one_container(monkeypatch):

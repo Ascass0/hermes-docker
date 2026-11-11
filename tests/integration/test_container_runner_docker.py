@@ -8,6 +8,7 @@ daemon or the pinned test image is not already local.
 
 from __future__ import annotations
 
+import contextvars
 import json
 import subprocess
 import threading
@@ -18,6 +19,7 @@ import pytest
 
 from tools import delegate_tool
 from tools.container_runner import lifecycle
+from tools.container_runner.policy import label_value
 from tools.environments import docker as docker_env
 from tools.terminal_scope import get_terminal_scope
 
@@ -158,6 +160,12 @@ def test_container_exists_during_task_is_hardened_and_is_removed_after(runner, t
                 assert not Path(mount["Source"]).is_file(), f"file bind (credential?): {mount}"
         # Review findings 3/4/5: limits present, nothing secret-like or proxy-like injected, unique sandbox id.
         assert host["PidsLimit"] and host["PidsLimit"] > 0
+        # F-001: values the verify allowlists are built on.
+        assert host["Privileged"] is False and host["PidMode"] in ("", "private") and host["IpcMode"] == "private"
+        assert host["UsernsMode"] == "" and not host["Devices"]
+        assert {c.removeprefix("CAP_") for c in host["CapAdd"]} <= {"CHOWN", "DAC_OVERRIDE", "FOWNER", "SETUID", "SETGID"}
+        image_env = json.loads(_docker("image", "inspect", TEST_IMAGE, check=True).stdout)[0]["Config"]["Env"] or []
+        assert [e for e in info["Config"]["Env"] or [] if e not in image_env] == [], "backend injects no env"
         env_names = [e.partition("=")[0] for e in info["Config"]["Env"] or []]
         assert not [n for n in env_names if any(w in n.upper() for w in ("TOKEN", "KEY", "SECRET", "PASSWORD"))], env_names
         assert not [e for e in info["Config"]["Env"] or [] if "proxy" in e.lower()], info["Config"]["Env"]
@@ -203,6 +211,30 @@ def test_two_tasks_get_two_containers(runner, tracker):
         lifecycle.release(a)
         lifecycle.release(b)
     assert _task_containers(a) == [] and _task_containers(b) == []
+
+
+def test_long_shared_prefix_task_ids_are_independent(runner, tracker):
+    # F-001: task ids equal over >63 chars (label truncation) must still get distinct sandboxes; releasing one keeps the other.
+    prefix = f"crtest-{RUN_ID}-" + "p" * 80
+    a, b = f"{prefix}-a", f"{prefix}-b"
+    tracker.tasks.extend([a, b])
+    lifecycle.prepare(SimpleNamespace(), a)
+    ctx_b = contextvars.copy_context()  # b's scope token is set and reset in its own context, so a/b can release in any order
+    ctx_b.run(lifecycle.prepare, SimpleNamespace(), b)
+    try:
+        assert label_value(a) == label_value(b) and a != b, "premise: the truncated label collides"
+        live = _docker("ps", "-q", "--filter", "label=dockerai.managed=1",
+                       "--filter", f"label=dockerai.task-id={label_value(a)}").stdout.split()
+        assert len(live) == 2, "both sandboxes alive and distinct"
+        lifecycle.release(a)
+        assert len(_docker("ps", "-q", "--filter", "label=dockerai.managed=1",
+                           "--filter", f"label=dockerai.task-id={label_value(b)}").stdout.split()) == 1
+    finally:
+        lifecycle.release(a)
+        ctx_b.run(lifecycle.release, b)
+    assert get_terminal_scope() is None
+    assert _docker("ps", "-a", "-q", "--filter", "label=dockerai.managed=1",
+                   "--filter", f"label=dockerai.task-id={label_value(a)}").stdout.split() == []
 
 
 def test_missing_image_fails_closed_without_pull(monkeypatch, runner, tracker):
@@ -303,6 +335,7 @@ def test_child_container_is_removed_on_success_error_and_cancellation(monkeypatc
 
 def test_timeout_removes_container_and_late_worker_cannot_recreate_or_reach_the_host(monkeypatch, runner, tracker, tmp_path):
     # F-001 / failure mode 1: worker alive after the timeout; its late command must not run anywhere.
+    # Margins are safe: the worker blocks on events (not sleeps), so the 3s timeout always fires first and the late step only runs after released.set().
     monkeypatch.setattr(delegate_tool, "_get_child_timeout", lambda: 3)
     marker = tmp_path / "late-command-ran-on-host"
     released, late = threading.Event(), {}

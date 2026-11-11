@@ -8,7 +8,6 @@ Instead of trusting the argv, the container that actually exists is inspected.
 from __future__ import annotations
 
 import json
-import re
 from pathlib import Path
 from typing import Any, Callable
 
@@ -17,7 +16,14 @@ from tools.container_runner.config import ContainerRunnerError
 # docker CLI runner: argv (without the docker executable) -> CompletedProcess
 DockerRun = Callable[[list[str]], Any]
 
-_SECRET_NAME_RE = re.compile(r"TOKEN|KEY|SECRET|PASSWORD|_PROXY$|^SSL_CERT|^REQUESTS_CA|^NODE_EXTRA_CA", re.IGNORECASE)
+# F-001: allowlists (fail closed). Values observed in the real container created by the upstream backend.
+# CapAdd = _BASE_SECURITY_ARGS + _PRIVDROP_CAP_ARGS in tools/environments/docker.py (hardcoded on purpose:
+# a capability upstream adds later must be reviewed, not inherited).
+_ALLOWED_CAP_ADD = frozenset({"CHOWN", "DAC_OVERRIDE", "FOWNER", "SETUID", "SETGID"})
+_ALLOWED_NAMESPACE_MODES = frozenset({"", "private", "none"})  # PidMode/IpcMode; never host or container:<id>
+# Variables the upstream backend injects with forward_env=[] and docker_env={}: none (HOME/PATH/TERM come from
+# the image or from `docker exec`).
+_ALLOWED_INJECTED_ENV: frozenset[str] = frozenset()
 
 
 def credential_host_paths() -> set[str]:
@@ -79,37 +85,72 @@ def verify_sandbox(run: DockerRun, sandbox_id: str, image: str) -> None:
         raise ContainerRunnerError(f"sandbox container {cid[:12]} is not hardened: " + "; ".join(problems))
 
 
+def _norm_cap(cap: str) -> str:
+    cap = str(cap).upper()
+    return cap[4:] if cap.startswith("CAP_") else cap
+
+
 def _hardening_problems(info: dict, image: str) -> list[str]:
     host = info.get("HostConfig") or {}
+    extra_caps = sorted({_norm_cap(c) for c in host.get("CapAdd") or []} - _ALLOWED_CAP_ADD)
     checks = (
         ("CapDrop does not contain ALL", "ALL" in [c.upper() for c in host.get("CapDrop") or []]),
+        (f"CapAdd outside the allowlist: {extra_caps}", not extra_caps),
+        ("container is privileged", host.get("Privileged") is False),
         ("no-new-privileges missing", any("no-new-privileges" in o for o in host.get("SecurityOpt") or [])),
         ("PidsLimit not set", isinstance(host.get("PidsLimit"), int) and host["PidsLimit"] > 0),
         ("NetworkMode is not none", host.get("NetworkMode") == "none"),
         ("root filesystem is not read-only", host.get("ReadonlyRootfs") is True),
         ("init is not PID 1", host.get("Init") is True),
+        (f"PidMode {host.get('PidMode')!r} is not allowed", (host.get("PidMode") or "") in _ALLOWED_NAMESPACE_MODES),
+        (f"IpcMode {host.get('IpcMode')!r} is not allowed", (host.get("IpcMode") or "") in _ALLOWED_NAMESPACE_MODES),
+        ("UsernsMode is set", not host.get("UsernsMode")),
+        ("host devices are exposed", not host.get("Devices")),
         (f"image is not {image}", (info.get("Config") or {}).get("Image") == image),
     )
     return [msg for msg, ok in checks if not ok]
 
 
+def _allowed_ro_destinations() -> set[str]:
+    """Container paths of the directory mounts ``_readonly_skill_mount_args`` adds (skills and caches)."""
+    import tools.credential_files as cf
+
+    return {str(e["container_path"]) for e in (*cf.get_skills_directory_mount(), *cf.get_cache_directory_mounts())}
+
+
 def _mount_problems(info: dict) -> list[str]:
-    """No bind may point at a registered credential file, nor at any regular file (credential, egress CA...)."""
+    """Allowlist: tmpfs, and read-only directory binds under HERMES_HOME at upstream's skills/cache destinations."""
+    from hermes_constants import get_hermes_home
+
     credentials = credential_host_paths()
+    home = get_hermes_home().resolve()
+    destinations = _allowed_ro_destinations()
     problems = []
     for mount in info.get("Mounts") or []:
-        if mount.get("Type") != "bind":
+        kind, source, dest = mount.get("Type"), str(mount.get("Source", "")), mount.get("Destination")
+        if kind == "tmpfs":
             continue
-        source = str(mount.get("Source", ""))
-        if source in credentials or Path(source).is_file():
-            problems.append(f"file bind mount {source} -> {mount.get('Destination')}")
+        what = f"{kind} mount {source} -> {dest}"
+        if kind != "bind":
+            problems.append(what)
+        elif mount.get("RW") is not False:
+            problems.append(f"writable {what}")
+        elif "docker.sock" in source:
+            problems.append(f"docker socket {what}")
+        elif source in credentials or Path(source).is_file():
+            problems.append(f"file bind mount {source} -> {dest}")
+        elif not Path(source).resolve().is_relative_to(home):
+            problems.append(f"bind outside HERMES_HOME: {source} -> {dest}")
+        elif dest not in destinations:
+            problems.append(f"bind to unexpected destination {source} -> {dest}")
     return problems
 
 
 def _env_problems(run: DockerRun, info: dict) -> list[str]:
-    """Variables the container has beyond its image's own must not look like secrets or proxy settings."""
+    """Variables the container has beyond its image's own must be on the (empty) upstream allowlist."""
     config = info.get("Config") or {}
     image_info = _inspect(run, ["image", "inspect", config.get("Image", "")], "image")
     inherited = set(((image_info[0].get("Config") or {}).get("Env")) or [])
     injected = [e for e in config.get("Env") or [] if e not in inherited]
-    return [f"injected env {e.partition('=')[0]}" for e in injected if _SECRET_NAME_RE.search(e.partition("=")[0])]
+    return [f"injected env {e.partition('=')[0]}" for e in injected
+            if e.partition("=")[0] not in _ALLOWED_INJECTED_ENV]
