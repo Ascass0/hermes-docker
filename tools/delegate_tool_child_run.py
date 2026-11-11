@@ -836,7 +836,7 @@ class _ChildRun:
                 record_session_cwd(self.child_task_id, parent_cwd)
             register_container_alias(self.child_task_id, self.parent_task_id)
         from tools.container_runner import prepare as _cr_prepare  # F-001
-        _cr_prepare(self.child, self.child_task_id)  # F-001
+        _cr_prepare(self.child, self.child_task_id)
 
         self.worktree_info = _create_isolated_worktree(self.parent_agent, self.parent_task_id, self.subagent_id)
         if self.worktree_info is not None:
@@ -1152,7 +1152,7 @@ class _ChildRun:
 
         _detach_child(self.parent_agent, child)
         from tools.container_runner import release as _cr_release  # F-001
-        _cr_release(self.child_task_id, close_deferred=close_deferred)  # F-001
+        _cr_release(self.child_task_id, close_deferred=close_deferred)
 
         # Close tool resources (terminal sandboxes, browser daemons, background
         # processes, httpx clients) so subagent subprocesses don't outlive the delegation.

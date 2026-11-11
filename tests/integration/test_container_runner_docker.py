@@ -150,16 +150,41 @@ def test_container_exists_during_task_is_hardened_and_is_removed_after(runner, t
         assert "OPENAI_API_KEY" not in result["output"] and "test-secret" not in result["output"]
         # The command ran in the container, not on the host.
         assert _terminal("cat /etc/os-release | head -1", task_id)["output"].strip().startswith("PRETTY_NAME=\"Debian")
-        # Only read-only binds of HERMES_HOME data may exist (failure mode 5).
+        # Only read-only binds of HERMES_HOME data may exist (failure mode 5), never a credential/regular file.
+        from pathlib import Path
         for mount in info["Mounts"]:
             if mount["Type"] == "bind":
                 assert mount["RW"] is False, mount
+                assert not Path(mount["Source"]).is_file(), f"file bind (credential?): {mount}"
+        # Review findings 3/4/5: limits present, nothing secret-like or proxy-like injected, unique sandbox id.
+        assert host["PidsLimit"] and host["PidsLimit"] > 0
+        env_names = [e.partition("=")[0] for e in info["Config"]["Env"] or []]
+        assert not [n for n in env_names if any(w in n.upper() for w in ("TOKEN", "KEY", "SECRET", "PASSWORD"))], env_names
+        assert not [e for e in info["Config"]["Env"] or [] if "proxy" in e.lower()], info["Config"]["Env"]
+        assert len(labels["dockerai.sandbox-id"]) == 32
     finally:
         lifecycle.release(task_id)
     assert _task_containers(task_id) == []
     assert _docker("ps", "-a", "-q", "--filter", f"id={cid}").stdout.strip() == "", "removed, not just stopped"
     assert get_terminal_scope() is None
     _assert_unlabeled_launchers_absent(runner.docker_calls)
+
+
+def test_registered_credential_file_is_refused_and_no_container_is_created(runner, tracker, tmp_path):
+    # F-001: DockerEnvironment would bind a registered credential file; the runner refuses before `docker run`.
+    from tools.container_runner.config import ContainerRunnerError
+    from tools.credential_files import _registered_files_var
+    cred = tmp_path / "fake-credentials.json"
+    cred.write_text("{}")
+    task_id = _new_task(tracker, "cred")
+    token = _registered_files_var.set({"/root/.hermes/fake-credentials.json": str(cred)})
+    try:
+        with pytest.raises(ContainerRunnerError, match="credential file"):
+            lifecycle.prepare(SimpleNamespace(), task_id)
+    finally:
+        _registered_files_var.reset(token)
+    assert _task_containers(task_id) == [] and get_terminal_scope() is None
+    assert not [c for c in runner.docker_calls if c[1:2] == ["run"]], "no container may be launched"
 
 
 def test_two_tasks_get_two_containers(runner, tracker):

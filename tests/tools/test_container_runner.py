@@ -11,7 +11,7 @@ import pytest
 
 from tools import delegate_tool
 from tools.container_runner import config as cr_config
-from tools.container_runner import lifecycle
+from tools.container_runner import lifecycle, verify
 from tools.container_runner.config import ContainerRunnerError
 from tools.environments import docker as docker_env
 from tools.terminal_scope import (
@@ -20,6 +20,7 @@ from tools.terminal_scope import (
 )
 
 DIGEST_IMAGE = "debian@sha256:" + "ab" * 32
+_REAL_PROXY_CHECK = verify.require_no_egress_proxy
 
 
 def _set_cfg(monkeypatch, section):
@@ -36,9 +37,11 @@ def enabled(monkeypatch):
 @pytest.fixture
 def backend(monkeypatch):
     """Doubles for everything that would talk to Docker; records what the runner asked of upstream."""
-    calls = SimpleNamespace(cleanup=[], ensure=[], sweep=[], ensure_result=object())
+    calls = SimpleNamespace(cleanup=[], ensure=[], sweep=[], verify=[], ensure_result=object())
     monkeypatch.setattr(lifecycle, "_require_local_image", lambda image: None)
-    monkeypatch.setattr(lifecycle, "_remove_labeled", lambda task_id: calls.sweep.append(task_id))
+    monkeypatch.setattr(lifecycle, "_remove_labeled", lambda sandbox: calls.sweep.append(sandbox.task_id))
+    monkeypatch.setattr(lifecycle, "_verify_sandbox", lambda sandbox, image: calls.verify.append(sandbox.sandbox_id))
+    monkeypatch.setattr(verify, "require_no_egress_proxy", lambda: None)
     import tools.terminal_tool_lifecycle as tl
 
     def _ensure(task_id=None):
@@ -416,8 +419,12 @@ def test_child_scope_close_blocks_every_read():
         reset_terminal_scope(token)
 
 
+def _sandbox(task_id, sandbox_id):
+    return lifecycle._Sandbox(task_id, None, None, sandbox_id)
+
+
 def test_sweep_removes_only_labeled_containers(monkeypatch):
-    # F-001: the verification step filters on dockerai.managed=1 AND this task's id, and retries a bounded number of times.
+    # F-001: the verification step filters on dockerai.managed=1 AND this sandbox's unique id, and retries a bounded number of times.
     seen = []
     listing = iter(["abc def\n", ""])
 
@@ -427,9 +434,9 @@ def test_sweep_removes_only_labeled_containers(monkeypatch):
 
     monkeypatch.setattr(lifecycle, "_docker_run", _fake)
     monkeypatch.setattr(lifecycle, "_docker", lambda: "docker")
-    lifecycle._remove_labeled("child-1")
+    lifecycle._remove_labeled(_sandbox("child-1", "sid1"))
     ps = seen[0]
-    assert "label=dockerai.managed=1" in ps and "label=dockerai.task-id=child-1" in ps
+    assert "label=dockerai.managed=1" in ps and "label=dockerai.sandbox-id=sid1" in ps
     assert seen[1] == ["rm", "-f", "abc", "def"]
 
 
@@ -439,4 +446,173 @@ def test_sweep_reports_a_container_that_will_not_die(monkeypatch):
     monkeypatch.setattr(lifecycle, "_docker_run", lambda d, argv: subprocess.CompletedProcess(
         argv, 0, stdout="abc\n" if argv[0] == "ps" else "", stderr=""))
     with pytest.raises(ContainerRunnerError, match="survived"):
-        lifecycle._remove_labeled("child-1")
+        lifecycle._remove_labeled(_sandbox("child-1", "sid1"))
+
+
+# --- security review findings -------------------------------------------------------------------------
+
+def _fake_credentials(tmp_path):
+    from tools.credential_files import _registered_files_var
+    cred = tmp_path / "token.json"
+    cred.write_text("{}")
+    return _registered_files_var.set({"/root/.hermes/token.json": str(cred)})
+
+
+def test_registered_credential_file_is_refused_before_anything_is_created(monkeypatch, enabled, backend, tmp_path):
+    # F-001: DockerEnvironment always binds credential files; a registered one makes prepare fail closed.
+    from tools.credential_files import _registered_files_var
+    token = _fake_credentials(tmp_path)
+    try:
+        with pytest.raises(ContainerRunnerError, match="credential file"):
+            lifecycle.prepare(_child(), "child-1")
+    finally:
+        _registered_files_var.reset(token)
+    assert backend.ensure == [] and backend.cleanup == [] and _overrides("child-1") == {}
+
+
+def test_egress_proxy_enabled_is_refused(monkeypatch, enabled, backend):
+    # F-001: proxy.enabled makes upstream inject proxy tokens as -e; fail closed.
+    monkeypatch.setattr(verify, "require_no_egress_proxy", _REAL_PROXY_CHECK)
+    monkeypatch.setattr("hermes_cli.config.load_config", lambda: {"proxy": {"enabled": True}})
+    with pytest.raises(ContainerRunnerError, match="proxy.enabled"):
+        lifecycle.prepare(_child(), "child-1")
+    assert backend.ensure == []
+
+
+def test_snap_compat_is_forced_off_even_if_the_parent_sets_it(monkeypatch):
+    # F-001: TERMINAL_DOCKER_SNAP_COMPAT=true would drop --init and no-new-privileges.
+    from tools.container_runner.policy import build_child_scope
+    monkeypatch.setenv("TERMINAL_DOCKER_SNAP_COMPAT", "true")
+    scope = build_child_scope(DIGEST_IMAGE, "t", "agent", "sid")
+    assert scope["TERMINAL_DOCKER_SNAP_COMPAT"] == "false"
+
+
+def test_child_scope_inherits_only_allowlisted_limits(monkeypatch):
+    # F-001: the parent's mounts, env forwarding, extra args and unknown keys are not inherited.
+    from tools.container_runner.policy import build_child_scope
+    parent = {"TERMINAL_CONTAINER_MEMORY": "2048", "TERMINAL_TIMEOUT": "99", "TERMINAL_DOCKER_VOLUMES": '["/etc:/x"]',
+              "TERMINAL_DOCKER_FORWARD_ENV": '["OPENAI_API_KEY"]', "TERMINAL_SSH_KEY": "k", "TERMINAL_FUTURE": "1",
+              "TERMINAL_DOCKER_EXTRA_ARGS": '["--privileged"]', "TERMINAL_DOCKER_NETWORK": "true"}
+    token = set_terminal_scope(parent)
+    try:
+        scope = build_child_scope(DIGEST_IMAGE, "t", "agent", "sid")
+    finally:
+        reset_terminal_scope(token)
+    assert scope["TERMINAL_CONTAINER_MEMORY"] == "2048" and scope["TERMINAL_TIMEOUT"] == "99"
+    assert "TERMINAL_SSH_KEY" not in scope and "TERMINAL_FUTURE" not in scope
+    assert scope["TERMINAL_DOCKER_VOLUMES"] == "[]" and scope["TERMINAL_DOCKER_FORWARD_ENV"] == "[]"
+    assert scope["TERMINAL_DOCKER_NETWORK"] == "false"
+    assert "--privileged" not in scope["TERMINAL_DOCKER_EXTRA_ARGS"]
+    assert "dockerai.sandbox-id=sid" in scope["TERMINAL_DOCKER_EXTRA_ARGS"]
+
+
+def _good_inspect(**overrides):
+    info = {"Config": {"Image": DIGEST_IMAGE, "Env": ["PATH=/bin"]},
+            "HostConfig": {"CapDrop": ["ALL"], "SecurityOpt": ["no-new-privileges"], "PidsLimit": 256,
+                           "NetworkMode": "none", "ReadonlyRootfs": True, "Init": True},
+            "Mounts": []}
+    for path, value in overrides.items():
+        section, _, key = path.partition(".")
+        if key:
+            info[section][key] = value
+        else:
+            info[section] = value
+    return info
+
+
+def _fake_docker(monkeypatch, info, image_env=("PATH=/bin",), ps="cid123456789\n"):
+    def _fake(docker, argv):
+        if argv[0] == "ps":
+            return subprocess.CompletedProcess(argv, 0, stdout=ps, stderr="")
+        if argv[:2] == ["image", "inspect"]:
+            return subprocess.CompletedProcess(argv, 0, stdout=json.dumps([{"Config": {"Env": list(image_env)}}]),
+                                               stderr="")
+        return subprocess.CompletedProcess(argv, 0, stdout=json.dumps([info]), stderr="")
+
+    monkeypatch.setattr(lifecycle, "_docker_run", _fake)
+    monkeypatch.setattr(lifecycle, "_docker", lambda: "docker")
+
+
+def _verify():
+    lifecycle._verify_sandbox(_sandbox("child-1", "sid1"), DIGEST_IMAGE)
+
+
+def test_verification_accepts_a_fully_hardened_container(monkeypatch):
+    # F-001: baseline for the failing cases below.
+    _fake_docker(monkeypatch, _good_inspect())
+    _verify()
+
+
+@pytest.mark.parametrize("override, message", [
+    ({"HostConfig.CapDrop": []}, "CapDrop"),
+    ({"HostConfig.SecurityOpt": []}, "no-new-privileges"),
+    ({"HostConfig.PidsLimit": 0}, "PidsLimit"),
+    ({"HostConfig.PidsLimit": None}, "PidsLimit"),
+    ({"HostConfig.NetworkMode": "bridge"}, "NetworkMode"),
+    ({"HostConfig.ReadonlyRootfs": False}, "read-only"),
+    ({"HostConfig.Init": False}, "init"),
+    ({"Config.Image": "debian@sha256:" + "cd" * 32}, "image is not"),
+    ({"Config.Env": ["PATH=/bin", "HTTPS_PROXY=http://x"]}, "HTTPS_PROXY"),
+    ({"Config.Env": ["PATH=/bin", "OPENAI_API_KEY=x"]}, "OPENAI_API_KEY"),
+])
+def test_verification_fails_closed_for_each_missing_hardening(monkeypatch, override, message):
+    # F-001: upstream silently drops hardening (cgroup probe, snap compat, egress env); the live container decides.
+    _fake_docker(monkeypatch, _good_inspect(**override))
+    with pytest.raises(ContainerRunnerError, match=message):
+        _verify()
+
+
+def test_verification_ignores_secret_looking_env_that_comes_from_the_image(monkeypatch):
+    # F-001: e.g. python images carry GPG_KEY; only variables injected beyond the image count.
+    _fake_docker(monkeypatch, _good_inspect(**{"Config.Env": ["PATH=/bin", "GPG_KEY=abc"]}),
+                 image_env=("PATH=/bin", "GPG_KEY=abc"))
+    _verify()
+
+
+def test_verification_rejects_file_and_credential_binds(monkeypatch, tmp_path):
+    # F-001: no bind may point at a registered credential file or at any regular file.
+    from tools.credential_files import _registered_files_var
+    cred = tmp_path / "token.json"
+    cred.write_text("{}")
+    mount = {"Type": "bind", "Source": str(cred), "Destination": "/root/.hermes/token.json"}
+    _fake_docker(monkeypatch, _good_inspect(Mounts=[mount]))
+    with pytest.raises(ContainerRunnerError, match="file bind mount"):
+        _verify()
+    skills_dir = {"Type": "bind", "Source": str(tmp_path), "Destination": "/root/.hermes/skills"}
+    _fake_docker(monkeypatch, _good_inspect(Mounts=[skills_dir]))
+    _verify()  # directory binds (skills, caches) are upstream's and stay allowed
+
+
+def test_verification_requires_exactly_one_container(monkeypatch):
+    # F-001: located by dockerai.managed=1 + sandbox id; zero or several is a failure.
+    for ps in ("", "a\nb\n"):
+        _fake_docker(monkeypatch, _good_inspect(), ps=ps)
+        with pytest.raises(ContainerRunnerError, match="exactly one"):
+            _verify()
+
+
+def test_prepare_rolls_back_when_verification_fails(monkeypatch, enabled, backend):
+    # F-001: a failed verification releases the container and leaves no state.
+    def _fail(sandbox, image):
+        raise ContainerRunnerError("not hardened")
+
+    monkeypatch.setattr(lifecycle, "_verify_sandbox", _fail)
+    with pytest.raises(ContainerRunnerError, match="not hardened"):
+        lifecycle.prepare(_child(), "child-1")
+    assert backend.cleanup == [("child-1", True)] and backend.sweep == ["child-1"]
+    assert get_terminal_scope() is None and _overrides("child-1") == {}
+
+
+def test_tasks_with_a_shared_label_prefix_get_distinct_sandbox_ids(enabled, backend):
+    # F-001: dockerai.task-id is truncated to 63 chars, so the sweep keys on a unique sandbox id instead.
+    long_prefix = "t" * 70
+    lifecycle.prepare(_child(), long_prefix + "-a")
+    lifecycle.prepare(_child(), long_prefix + "-b")
+    try:
+        a, b = (lifecycle._ACTIVE[long_prefix + s] for s in ("-a", "-b"))
+        assert a.sandbox_id != b.sandbox_id
+        from tools.container_runner.policy import label_value
+        assert label_value(long_prefix + "-a") == label_value(long_prefix + "-b")
+    finally:
+        lifecycle.release(long_prefix + "-b")  # scope tokens nest: LIFO
+        lifecycle.release(long_prefix + "-a")

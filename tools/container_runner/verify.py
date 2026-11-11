@@ -1,0 +1,115 @@
+"""F-001: post-creation checks that fail closed.
+
+Upstream's docker backend silently drops some hardening (cgroup probe failure omits ``--pids-limit``; snap compat
+omits ``--init``; ``_readonly_skill_mount_args`` binds credential files; the egress proxy injects ``-e`` tokens).
+Instead of trusting the argv, the container that actually exists is inspected.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+from typing import Any, Callable
+
+from tools.container_runner.config import ContainerRunnerError
+
+# docker CLI runner: argv (without the docker executable) -> CompletedProcess
+DockerRun = Callable[[list[str]], Any]
+
+_SECRET_NAME_RE = re.compile(r"TOKEN|KEY|SECRET|PASSWORD|_PROXY$|^SSL_CERT|^REQUESTS_CA|^NODE_EXTRA_CA", re.IGNORECASE)
+
+
+def credential_host_paths() -> set[str]:
+    """Host paths of the credential files registered in the current context (skills or terminal.credential_files)."""
+    import tools.credential_files as cf
+
+    return {str(entry["host_path"]) for entry in cf.get_credential_file_mounts()}
+
+
+def require_no_credential_mounts() -> None:
+    """upstream DockerEnvironment always adds ``_readonly_skill_mount_args()`` and no TERMINAL_* key switches it
+    off, so a registered credential file would be bind-mounted into the sandbox: refuse before creating anything."""
+    paths = sorted(credential_host_paths())
+    if paths:
+        raise ContainerRunnerError(
+            f"{len(paths)} credential file(s) are registered for this task (skills / terminal.credential_files); "
+            "the docker backend would mount them into the sandbox, so the container runner refuses to start")
+
+
+def require_no_egress_proxy() -> None:
+    """With ``proxy.enabled`` upstream injects proxy tokens as ``-e`` plus a CA bind mount, regardless of the network."""
+    from hermes_cli.config import load_config
+
+    try:
+        enabled = bool((load_config().get("proxy") or {}).get("enabled"))
+    except Exception as exc:  # boundary: an unreadable config must not silently pass
+        raise ContainerRunnerError(f"cannot read proxy configuration, refusing to start a sandbox: {exc}") from exc
+    if enabled:
+        raise ContainerRunnerError("proxy.enabled injects egress-proxy tokens into the container; "
+                                   "the container runner refuses to start with it")
+
+
+def _inspect(run: DockerRun, argv: list[str], what: str) -> Any:
+    result = run(argv)
+    if result.returncode != 0:
+        raise ContainerRunnerError(f"docker inspect of {what} failed: {result.stderr.strip()[:300]}")
+    try:
+        return json.loads(result.stdout)
+    except ValueError as exc:
+        raise ContainerRunnerError(f"docker inspect of {what} returned invalid JSON") from exc
+
+
+def find_container(run: DockerRun, sandbox_id: str) -> str:
+    """Id of the single container labeled ``dockerai.managed=1`` + this sandbox's id."""
+    result = run(["ps", "-a", "-q", "--filter", "label=dockerai.managed=1",
+                  "--filter", f"label=dockerai.sandbox-id={sandbox_id}"])
+    ids = result.stdout.split()
+    if result.returncode != 0 or len(ids) != 1:
+        raise ContainerRunnerError(f"expected exactly one container for sandbox {sandbox_id}, found {len(ids)}")
+    return ids[0]
+
+
+def verify_sandbox(run: DockerRun, sandbox_id: str, image: str) -> None:
+    """Raise ``ContainerRunnerError`` unless the live container meets the whole hardening contract."""
+    cid = find_container(run, sandbox_id)
+    [info] = _inspect(run, ["inspect", cid], f"container {cid[:12]}")
+    problems = _hardening_problems(info, image) + _mount_problems(info) + _env_problems(run, info)
+    if problems:
+        raise ContainerRunnerError(f"sandbox container {cid[:12]} is not hardened: " + "; ".join(problems))
+
+
+def _hardening_problems(info: dict, image: str) -> list[str]:
+    host = info.get("HostConfig") or {}
+    checks = (
+        ("CapDrop does not contain ALL", "ALL" in [c.upper() for c in host.get("CapDrop") or []]),
+        ("no-new-privileges missing", any("no-new-privileges" in o for o in host.get("SecurityOpt") or [])),
+        ("PidsLimit not set", isinstance(host.get("PidsLimit"), int) and host["PidsLimit"] > 0),
+        ("NetworkMode is not none", host.get("NetworkMode") == "none"),
+        ("root filesystem is not read-only", host.get("ReadonlyRootfs") is True),
+        ("init is not PID 1", host.get("Init") is True),
+        (f"image is not {image}", (info.get("Config") or {}).get("Image") == image),
+    )
+    return [msg for msg, ok in checks if not ok]
+
+
+def _mount_problems(info: dict) -> list[str]:
+    """No bind may point at a registered credential file, nor at any regular file (credential, egress CA...)."""
+    credentials = credential_host_paths()
+    problems = []
+    for mount in info.get("Mounts") or []:
+        if mount.get("Type") != "bind":
+            continue
+        source = str(mount.get("Source", ""))
+        if source in credentials or Path(source).is_file():
+            problems.append(f"file bind mount {source} -> {mount.get('Destination')}")
+    return problems
+
+
+def _env_problems(run: DockerRun, info: dict) -> list[str]:
+    """Variables the container has beyond its image's own must not look like secrets or proxy settings."""
+    config = info.get("Config") or {}
+    image_info = _inspect(run, ["image", "inspect", config.get("Image", "")], "image")
+    inherited = set(((image_info[0].get("Config") or {}).get("Env")) or [])
+    injected = [e for e in config.get("Env") or [] if e not in inherited]
+    return [f"injected env {e.partition('=')[0]}" for e in injected if _SECRET_NAME_RE.search(e.partition("=")[0])]

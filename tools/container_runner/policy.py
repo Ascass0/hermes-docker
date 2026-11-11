@@ -4,13 +4,27 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from pathlib import Path
 from typing import Any, Optional
 
-from tools.container_runner.config import ContainerRunnerError, label_value
+from tools.container_runner.config import ContainerRunnerError
 
 # In-sandbox working directory (tmpfs /root under container_persistent=false); never a host path.
 SANDBOX_CWD = "/root"
+
+
+# Parent TERMINAL_* keys a child may inherit: resource limits and timeouts only. Everything else (mounts, env
+# forwarding, network, snap compat, extra args, backend selection...) is dropped and falls to the scope default.
+_INHERITED_KEYS = frozenset({
+    "TERMINAL_CONTAINER_CPU", "TERMINAL_CONTAINER_MEMORY", "TERMINAL_CONTAINER_DISK", "TERMINAL_DOCKER_SHM_SIZE",
+    "TERMINAL_TIMEOUT", "TERMINAL_LIFETIME_SECONDS",
+})
+
+
+def label_value(value: Optional[str]) -> str:
+    """Docker-label-safe form (same rule as the docker backend: [A-Za-z0-9_.-], at most 63 chars)."""
+    return re.sub(r"[^A-Za-z0-9_.-]", "_", value or "")[:63] or "unknown"
 
 
 class ChildScope(dict):
@@ -50,18 +64,19 @@ def _base_policy() -> dict[str, str]:
     return dict(scope)
 
 
-def run_labels(task_id: str, agent: str) -> list[str]:
+def run_labels(task_id: str, agent: str, sandbox_id: str) -> list[str]:
     """``dockerai.*`` labels as ``--label k=v`` argv pairs (F-001 label table; engine/runtime need F-010)."""
     labels = {"dockerai.managed": "1", "dockerai.kind": "subagent",
-              "dockerai.task-id": label_value(task_id), "dockerai.agent": label_value(agent)}
+              "dockerai.task-id": label_value(task_id), "dockerai.sandbox-id": sandbox_id,
+              "dockerai.agent": label_value(agent)}
     return [arg for k, v in labels.items() for arg in ("--label", f"{k}={v}")]
 
 
-def build_child_scope(image: str, task_id: str, agent: str) -> ChildScope:
-    """Parent policy plus the forced, non-negotiable keys. Nothing here comes from the model or the task."""
-    scope = ChildScope(_base_policy())
+def build_child_scope(image: str, task_id: str, agent: str, sandbox_id: str) -> ChildScope:
+    """Allowlisted parent limits plus the forced, non-negotiable keys. Nothing here comes from the model or the task."""
+    scope = ChildScope({k: v for k, v in _base_policy().items() if k in _INHERITED_KEYS})
     # --pull=never: the image must already be local (digest-pinned), never fetched implicitly by `docker run`.
-    extra_args = ["--read-only", "--pull=never", *run_labels(task_id, agent)]
+    extra_args = ["--read-only", "--pull=never", *run_labels(task_id, agent, sandbox_id)]
     scope.update({
         "TERMINAL_ENV": "docker",
         "TERMINAL_DOCKER_IMAGE": image,
@@ -75,6 +90,8 @@ def build_child_scope(image: str, task_id: str, agent: str) -> ChildScope:
         "TERMINAL_DOCKER_VOLUMES": "[]",
         "TERMINAL_DOCKER_MOUNT_CWD_TO_WORKSPACE": "false",
         "TERMINAL_DOCKER_RUN_AS_HOST_USER": "false",
+        # true would drop --init and no-new-privileges (docker.py _build_security_args).
+        "TERMINAL_DOCKER_SNAP_COMPAT": "false",
         "TERMINAL_DOCKER_EXTRA_ARGS": json.dumps(extra_args),
         "TERMINAL_CWD": SANDBOX_CWD,
     })

@@ -10,12 +10,15 @@ from __future__ import annotations
 import logging
 import subprocess
 import threading
+import uuid
 from contextlib import contextmanager
 from dataclasses import dataclass
-from typing import Any, Iterator, Optional
+from typing import Any, Iterator
 
 from tools.container_runner.config import ContainerRunnerError, is_enabled, validated_image
-from tools.container_runner.policy import ChildScope, SANDBOX_CWD, build_child_scope, routed_profile_home
+from tools.container_runner.policy import (
+    ChildScope, SANDBOX_CWD, build_child_scope, routed_profile_home)
+from tools.container_runner import verify
 
 logger = logging.getLogger(__name__)
 
@@ -30,7 +33,7 @@ class _Sandbox:
     task_id: str
     scope: ChildScope
     token: Any
-    previous_scope: Optional[dict]
+    sandbox_id: str
     key: str = ""
 
 
@@ -54,14 +57,16 @@ def prepare(child: Any, task_id: str) -> None:
 
     if _get_worktree_isolation():
         raise ContainerRunnerError("container runner is incompatible with delegation.worktree_isolation")
+    verify.require_no_credential_mounts()
+    verify.require_no_egress_proxy()
     _require_local_image(image)
 
-    from tools.terminal_scope import get_terminal_scope, set_terminal_scope
+    from tools.terminal_scope import set_terminal_scope
     from tools.terminal_tool import register_task_env_overrides
 
-    scope = build_child_scope(image, task_id, _agent_label())
-    previous = get_terminal_scope()
-    sandbox = _Sandbox(task_id, scope, set_terminal_scope(scope), previous)
+    sandbox_id = uuid.uuid4().hex  # unique per prepare: task ids can share a (truncated) label prefix
+    scope = build_child_scope(image, task_id, _agent_label(), sandbox_id)
+    sandbox = _Sandbox(task_id, scope, set_terminal_scope(scope), sandbox_id)
     with _ACTIVE_LOCK:
         _ACTIVE[task_id] = sandbox
     try:
@@ -74,6 +79,7 @@ def prepare(child: Any, task_id: str) -> None:
 
         if ensure_task_env(task_id) is None:  # swallows the cause; it is in the log
             raise ContainerRunnerError(f"could not create the sandbox container for task {task_id}")
+        _verify_sandbox(sandbox, image)
     except BaseException:
         release(task_id)
         raise
@@ -93,11 +99,15 @@ def release(task_id: str, *, close_deferred: bool = False) -> None:
     env = _step(task_id, "lookup", _active_env, task_id)
     sandbox.scope.close()
     _step(task_id, "destroy", _destroy, sandbox, env)
-    _step(task_id, "sweep", _remove_labeled, task_id)
+    _step(task_id, "sweep", _remove_labeled, sandbox)
     from tools.terminal_tool import clear_task_env_overrides
 
     _step(task_id, "overrides", clear_task_env_overrides, task_id)
-    _restore_scope(sandbox)
+    _step(task_id, "scope", _restore_scope, sandbox)
+
+
+def _verify_sandbox(sandbox: _Sandbox, image: str) -> None:
+    verify.verify_sandbox(lambda argv: _docker_run(_docker(), argv), sandbox.sandbox_id, image)
 
 
 def _step(task_id: str, what: str, fn: Any, *args: Any) -> Any:
@@ -149,20 +159,18 @@ def _docker() -> str:
     return find_docker() or "docker"
 
 
-def _remove_labeled(task_id: str) -> None:
-    """Authoritative check: no container labeled for this task survives (only ``dockerai.managed=1`` + this id)."""
-    from tools.container_runner.config import label_value
-
+def _remove_labeled(sandbox: _Sandbox) -> None:
+    """Authoritative check: no container of this sandbox survives (``dockerai.managed=1`` + its unique sandbox id)."""
     docker = _docker()
     listing = ["ps", "-a", "-q", "--filter", "label=dockerai.managed=1",
-               "--filter", f"label=dockerai.task-id={label_value(task_id)}"]
+               "--filter", f"label=dockerai.sandbox-id={sandbox.sandbox_id}"]
     for _ in range(_SWEEP_ATTEMPTS):
         found = _docker_run(docker, listing)
         ids = found.stdout.split()
         if not ids:
             return
         _docker_run(docker, ["rm", "-f", *ids])
-    raise ContainerRunnerError(f"container(s) of task {task_id} survived {_SWEEP_ATTEMPTS} removal attempts")
+    raise ContainerRunnerError(f"container(s) of task {sandbox.task_id} survived {_SWEEP_ATTEMPTS} removal attempts")
 
 
 def _docker_run(docker: str, argv: list[str]) -> subprocess.CompletedProcess:
@@ -191,11 +199,7 @@ def _agent_label() -> str:
 
 
 def _restore_scope(sandbox: _Sandbox) -> None:
-    from tools.terminal_scope import reset_terminal_scope, set_terminal_scope
+    # Same thread and Context as prepare: _run_single_child calls seed_workspace and cleanup in one function.
+    from tools.terminal_scope import reset_terminal_scope
 
-    try:
-        reset_terminal_scope(sandbox.token)
-    except ValueError:
-        # Token from another Context (release ran on a different thread than prepare): rebind the old value.
-        logger.warning("container runner: scope token of task=%s belongs to another context", sandbox.task_id)
-        set_terminal_scope(sandbox.previous_scope)
+    reset_terminal_scope(sandbox.token)

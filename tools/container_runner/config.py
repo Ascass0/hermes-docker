@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import re
-from typing import Optional
 
 # Image reference pinned by digest: nothing mutable (tags) can reach `docker run`.
 _DIGEST_IMAGE_RE = re.compile(r"^[a-z0-9][a-z0-9._/:-]*@sha256:[0-9a-f]{64}$")
@@ -38,7 +37,3 @@ def validated_image() -> str:
             f"delegation.container_runner.image must be pinned by digest (name@sha256:<64 hex>), got {image!r}")
     return image
 
-
-def label_value(value: Optional[str]) -> str:
-    """Docker-label-safe form (same rule as the docker backend: [A-Za-z0-9_.-], at most 63 chars)."""
-    return re.sub(r"[^A-Za-z0-9_.-]", "_", value or "")[:63] or "unknown"
