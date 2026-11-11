@@ -1,0 +1,296 @@
+# Mapa de rutas de upstream (primer borrador de la validación inicial).
+# Formato y reglas: fork/docs/06-mapa-de-rutas.md. Las entradas específicas van antes que los globs generales.
+# Hoy ninguna ruta está modificada ni eliminada; los enganches previstos pasan a `modified` al implementar cada F-xxx.
+upstream_base: 8719a66ef8e7e2a1bd705d595767874c66fd8a48
+paths:
+  - path: "tools/delegate_tool_child_run.py"
+    status: kept
+    reason: "enganche previsto de F-001 y F-006"
+  - path: "tools/delegate_tool.py"
+    status: kept
+    reason: "enganche previsto de F-003, F-004 y F-006"
+  - path: "tools/delegate_tool_toolsets.py"
+    status: kept
+    reason: "enganche previsto de F-004; solo si hace falta cambiar delegation.inherit_mcp_toolsets"
+  - path: "toolsets.py"
+    status: kept
+    reason: "enganche previsto de F-004"
+  - path: "hermes_cli/config_defaults.py"
+    status: kept
+    reason: "enganche previsto de F-001; registro del flag. Tiene 3111 líneas, por encima del tope de 2000 del ratchet de código: añadir líneas exige compensarlas"
+  - path: "hermes_cli/config_runtime_keys.py"
+    status: kept
+    reason: "enganche previsto de F-001; alternativa a config_defaults.py para registrar el flag"
+  - path: "tools/terminal_tool_backends.py"
+    status: kept
+    reason: "enganche previsto de F-001 y F-010; solo con la alternativa A (reutilizar DockerEnvironment)"
+  - path: "tools/environments/docker.py"
+    status: kept
+    reason: "enganche previsto de F-010; solo con la alternativa A (reutilizar DockerEnvironment)"
+  - path: "hermes_cli/main.py"
+    status: kept
+    reason: "enganche previsto de F-002; validación de contratos al arrancar"
+  - path: "gateway/run.py"
+    status: kept
+    reason: "enganche previsto de F-002; solo si se cubre el gateway multiplexado"
+  - path: "gateway/run_startup.py"
+    status: kept
+    reason: "enganche previsto de F-002; solo si se cubre el gateway multiplexado"
+  - path: "tools/mcp_tool_lifecycle.py"
+    status: kept
+    reason: "enganche previsto de F-005; solo si se exige parada explícita de los MCP"
+  - path: ".github/**"
+    status: excluded-from-image
+    reason: ".dockerignore: `.github`"
+  - path: ".gitignore"
+    status: excluded-from-image
+    reason: ".dockerignore: `.gitignore`"
+  - path: ".envrc"
+    status: excluded-from-image
+    reason: ".dockerignore: `.envrc`"
+  - path: ".gitattributes"
+    status: excluded-from-image
+    reason: ".dockerignore: `.gitattributes`"
+  - path: ".hadolint.yaml"
+    status: excluded-from-image
+    reason: ".dockerignore: `.hadolint.yaml`"
+  - path: ".mailmap"
+    status: excluded-from-image
+    reason: ".dockerignore: `.mailmap`"
+  - path: "AGENTS.md"
+    status: excluded-from-image
+    reason: ".dockerignore: `*.md` (solo ficheros de la raíz)"
+  - path: "CONTRIBUTING*.md"
+    status: excluded-from-image
+    reason: ".dockerignore: `*.md` (solo ficheros de la raíz)"
+  - path: "README*.md"
+    status: excluded-from-image
+    reason: ".dockerignore: `*.md` (solo ficheros de la raíz)"
+  - path: "SECURITY*.md"
+    status: excluded-from-image
+    reason: ".dockerignore: `*.md` (solo ficheros de la raíz)"
+  - path: "SOUL.md"
+    status: excluded-from-image
+    reason: ".dockerignore: `*.md` (solo ficheros de la raíz)"
+  - path: "tests/**"
+    status: excluded-from-image
+    reason: ".dockerignore: `tests/`"
+  - path: "website/**"
+    status: excluded-from-image
+    reason: ".dockerignore: `website/`"
+  - path: "nix/**"
+    status: excluded-from-image
+    reason: ".dockerignore: `nix/`"
+  - path: "flake.nix"
+    status: excluded-from-image
+    reason: ".dockerignore: `flake.nix`"
+  - path: "flake.lock"
+    status: excluded-from-image
+    reason: ".dockerignore: `flake.lock`"
+  - path: "plugins/hermes-achievements/docs/**"
+    status: excluded-from-image
+    reason: ".dockerignore: `plugins/hermes-achievements/docs/`"
+  - path: "apps/desktop/**"
+    status: kept
+    reason: "el .dockerignore lo conserva (`!apps/desktop/`, entrada de build de la webapp); candidato a excluded-from-image con F-009"
+  - path: "apps/shared/**"
+    status: kept
+    reason: "el .dockerignore lo conserva (`!apps/shared/`, dependencia de web/package.json)"
+  - path: "apps/**"
+    status: excluded-from-image
+    reason: ".dockerignore: `apps/` (salvo apps/shared y apps/desktop)"
+  - path: "assets/backgrounds/**"
+    status: kept
+    reason: "el .dockerignore lo conserva (`!assets/backgrounds/`)"
+  - path: "assets/nous-girl-black.svg"
+    status: kept
+    reason: "el .dockerignore lo conserva (`!assets/nous-girl-black.svg`)"
+  - path: "assets/nous-girl-white.svg"
+    status: kept
+    reason: "el .dockerignore lo conserva (`!assets/nous-girl-white.svg`)"
+  - path: "assets/dmg-volume.png"
+    status: kept
+    reason: "el .dockerignore lo conserva (`!assets/dmg-volume.png`)"
+  - path: "assets/**"
+    status: excluded-from-image
+    reason: ".dockerignore: `assets/*` (salvo las excepciones anteriores)"
+  - path: "ui-tui/**"
+    status: kept
+    reason: "candidato a excluded-from-image con F-009 (TUI)"
+  - path: "web/**"
+    status: kept
+    reason: "candidato a excluded-from-image con F-009 (dashboard)"
+  - path: "gateway/platforms/**"
+    status: kept
+    reason: "candidato a excluded-from-image con F-009 (plataformas de mensajería)"
+  - path: "plugins/platforms/**"
+    status: kept
+    reason: "candidato a excluded-from-image con F-009 (plataformas de mensajería)"
+  - path: "acp_adapter/**"
+    status: kept
+    reason: "sin cambios previstos"
+  - path: "agent/**"
+    status: kept
+    reason: "sin cambios previstos"
+  - path: "contributors/**"
+    status: kept
+    reason: "sin cambios previstos"
+  - path: "cron/**"
+    status: kept
+    reason: "sin cambios previstos"
+  - path: "docker/**"
+    status: kept
+    reason: "sin cambios previstos; F-009 lo reutiliza desde un Dockerfile propio"
+  - path: "evals/**"
+    status: kept
+    reason: "sin cambios previstos"
+  - path: "gateway/**"
+    status: kept
+    reason: "sin cambios previstos (salvo las entradas anteriores)"
+  - path: "hermes_agent/**"
+    status: kept
+    reason: "sin cambios previstos"
+  - path: "hermes_cli/**"
+    status: kept
+    reason: "sin cambios previstos (salvo las entradas anteriores)"
+  - path: "hermes_platform/**"
+    status: kept
+    reason: "sin cambios previstos"
+  - path: "locales/**"
+    status: kept
+    reason: "sin cambios previstos"
+  - path: "optional-mcps/**"
+    status: kept
+    reason: "sin cambios previstos"
+  - path: "optional-skills/**"
+    status: kept
+    reason: "sin cambios previstos"
+  - path: "pm/**"
+    status: kept
+    reason: "sin cambios previstos"
+  - path: "plugin-catalog/**"
+    status: kept
+    reason: "sin cambios previstos"
+  - path: "plugins/**"
+    status: kept
+    reason: "sin cambios previstos; F-003 añade un proveedor de delegación nuevo bajo plugins/delegation/ sin modificar los existentes"
+  - path: "providers/**"
+    status: kept
+    reason: "sin cambios previstos"
+  - path: "scripts/**"
+    status: kept
+    reason: "sin cambios previstos"
+  - path: "skills/**"
+    status: kept
+    reason: "sin cambios previstos"
+  - path: "tests-js/**"
+    status: kept
+    reason: "sin cambios previstos"
+  - path: "tools/**"
+    status: kept
+    reason: "sin cambios previstos (salvo las entradas anteriores); F-001 añade tools/container_runner/"
+  - path: "tui_gateway/**"
+    status: kept
+    reason: "sin cambios previstos"
+  - path: "hermes_state*.py"
+    status: kept
+    reason: "sin cambios previstos"
+  - path: "hermes_constants*.py"
+    status: kept
+    reason: "sin cambios previstos"
+  - path: "hermes_*.py"
+    status: kept
+    reason: "sin cambios previstos (hermes_bootstrap, hermes_dir_acl, hermes_logging, hermes_startup_watchdog, hermes_time, hermes_yaml)"
+  - path: "batch_runner.py"
+    status: kept
+    reason: "sin cambios previstos"
+  - path: "cli.py"
+    status: kept
+    reason: "sin cambios previstos"
+  - path: "model_tools.py"
+    status: kept
+    reason: "sin cambios previstos"
+  - path: "registration_lifecycle.py"
+    status: kept
+    reason: "sin cambios previstos"
+  - path: "run_agent.py"
+    status: kept
+    reason: "sin cambios previstos"
+  - path: "setup.py"
+    status: kept
+    reason: "sin cambios previstos"
+  - path: "toolset_distributions.py"
+    status: kept
+    reason: "sin cambios previstos"
+  - path: "trajectory_compressor.py"
+    status: kept
+    reason: "sin cambios previstos"
+  - path: "utils.py"
+    status: kept
+    reason: "sin cambios previstos"
+  - path: "Dockerfile"
+    status: kept
+    reason: "sin cambios previstos; F-009 usa un Dockerfile propio y no edita este"
+  - path: "docker-compose*.yml"
+    status: kept
+    reason: "sin cambios previstos"
+  - path: ".dockerignore"
+    status: kept
+    reason: "sin cambios previstos"
+  - path: ".env.example"
+    status: kept
+    reason: "el .dockerignore lo conserva (`!.env.example`)"
+  - path: ".coderabbit.yaml"
+    status: kept
+    reason: "sin cambios previstos"
+  - path: ".npmrc"
+    status: kept
+    reason: "sin cambios previstos"
+  - path: ".nvmrc"
+    status: kept
+    reason: "sin cambios previstos"
+  - path: ".prettier*"
+    status: kept
+    reason: "sin cambios previstos"
+  - path: ".python-version"
+    status: kept
+    reason: "sin cambios previstos"
+  - path: "LICENSE"
+    status: kept
+    reason: "sin cambios previstos"
+  - path: "activate*"
+    status: kept
+    reason: "sin cambios previstos"
+  - path: "cli-config.yaml.example"
+    status: kept
+    reason: "sin cambios previstos"
+  - path: "eslint.config.shared.mjs"
+    status: kept
+    reason: "sin cambios previstos"
+  - path: "hermes"
+    status: kept
+    reason: "sin cambios previstos"
+  - path: "justfile"
+    status: kept
+    reason: "sin cambios previstos"
+  - path: "lefthook.yml"
+    status: kept
+    reason: "sin cambios previstos"
+  - path: "package.json"
+    status: kept
+    reason: "sin cambios previstos"
+  - path: "pnpm-*"
+    status: kept
+    reason: "sin cambios previstos"
+  - path: "pyproject.toml"
+    status: kept
+    reason: "sin cambios previstos; tools.* ya cubre el paquete nuevo de F-001"
+  - path: "ruff*.toml"
+    status: kept
+    reason: "sin cambios previstos"
+  - path: "setup-hermes.*"
+    status: kept
+    reason: "sin cambios previstos"
+  - path: "uv.lock"
+    status: kept
+    reason: "sin cambios previstos"

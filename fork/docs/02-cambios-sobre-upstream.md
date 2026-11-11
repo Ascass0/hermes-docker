@@ -2,7 +2,7 @@
 
 Especificación de cada cambio del fork. Cada uno tiene un ID estable, un flag de configuración, tests propios y una entrada en `FORK_CHANGES.md` ([formato](05-registro-de-divergencias.md)).
 
-> Los nombres de módulos internos de Hermes no se fijan aquí: se determinan durante la [validación inicial](procedure/07-validacion-inicial.md) y se registran en el [mapa de rutas](06-mapa-de-rutas.md).
+> Los módulos de upstream implicados en cada cambio se determinaron en la [validación inicial](procedure/07-validacion-inicial.md) y están en el [informe de validación](validation-report.md#42-enganches-por-cambio), con ruta y línea. Los ficheros previstos de cada cambio se registran en `FORK_CHANGES.md` y la clasificación de rutas en el [mapa de rutas](../upstream-paths.yaml).
 
 ## Modelo de ejecución (contexto común)
 

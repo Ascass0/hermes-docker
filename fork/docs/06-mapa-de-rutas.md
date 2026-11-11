@@ -1,6 +1,6 @@
 # 06 · Mapa de rutas
 
-`UPSTREAM_PATHS.md` (o un `upstream-paths.yaml` legible por la CI) clasifica cada ruta de upstream. Es la entrada del filtrado de la [política de upstream](03-politica-upstream.md).
+[`fork/upstream-paths.yaml`](../upstream-paths.yaml) clasifica cada ruta de upstream. Es la entrada del filtrado de la [política de upstream](03-politica-upstream.md).
 
 ## Clasificación
 
