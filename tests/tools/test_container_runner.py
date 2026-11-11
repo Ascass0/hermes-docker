@@ -635,7 +635,8 @@ def test_verification_mounts_are_an_allowlist(monkeypatch, tmp_path):
         (_bind(skills, rw=True), "writable"),
         ({"Type": "bind", "Source": str(skills), "Destination": "/root/.hermes/skills"}, "writable"),
         (_bind(outside), "outside HERMES_HOME"),
-        (_bind(skills, "/etc"), "unexpected destination"),
+        (_bind(skills, "/etc"), "not among upstream"),
+        (_bind(get_hermes_home(), "/root/.hermes/skills"), "not among upstream"),  # whole home at an allowed path
         (_bind(sock_dir, "/root/.hermes/skills"), "docker socket"),
         (_bind("/var/run/docker.sock", "/var/run/docker.sock"), "docker socket"),
     ]

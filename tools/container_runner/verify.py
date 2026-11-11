@@ -125,20 +125,21 @@ def _hardening_problems(info: dict, image: str) -> list[str]:
     return [msg for msg, ok in checks if not ok]
 
 
-def _allowed_ro_destinations() -> set[str]:
-    """Container paths of the directory mounts ``_readonly_skill_mount_args`` adds (skills and caches)."""
+def _allowed_ro_binds() -> set[tuple[str, str]]:
+    """(host source, container path) pairs of the directory mounts ``_readonly_skill_mount_args`` adds."""
     import tools.credential_files as cf
 
-    return {str(e["container_path"]) for e in (*cf.get_skills_directory_mount(), *cf.get_cache_directory_mounts())}
+    return {(str(Path(e["host_path"]).resolve()), str(e["container_path"]))
+            for e in (*cf.get_skills_directory_mount(), *cf.get_cache_directory_mounts())}
 
 
 def _mount_problems(info: dict) -> list[str]:
-    """Allowlist: tmpfs, and read-only directory binds under HERMES_HOME at upstream's skills/cache destinations."""
+    """Allowlist: tmpfs, and read-only directory binds under HERMES_HOME that are exactly upstream's skills/cache mounts."""
     from hermes_constants import get_hermes_home
 
     credentials = credential_host_paths()
     home = get_hermes_home().resolve()
-    destinations = _allowed_ro_destinations()
+    allowed = _allowed_ro_binds()
     problems = []
     for mount in info.get("Mounts") or []:
         kind, source, dest = mount.get("Type"), str(mount.get("Source", "")), mount.get("Destination")
@@ -155,8 +156,8 @@ def _mount_problems(info: dict) -> list[str]:
             problems.append(f"file bind mount {source} -> {dest}")
         elif not Path(source).resolve().is_relative_to(home):
             problems.append(f"bind outside HERMES_HOME: {source} -> {dest}")
-        elif dest not in destinations:
-            problems.append(f"bind to unexpected destination {source} -> {dest}")
+        elif (str(Path(source).resolve()), dest) not in allowed:
+            problems.append(f"bind not among upstream's skills/cache mounts {source} -> {dest}")
     return problems
 
 
