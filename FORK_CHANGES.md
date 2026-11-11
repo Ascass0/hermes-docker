@@ -13,11 +13,11 @@ Formato de cada entrada: ver fork/docs/05-registro-de-divergencias.md
 - Motivación: upstream comparte el contenedor del padre entre subagentes y solo permite sobreescribir imagen y cwd por tarea; red, etiquetas, runtime y destrucción por tarea no son configurables, así que hace falta código en el bucle de creación y cierre del hijo (con enganches mínimos, ver informe de validación)
 - Origen: propio
 - Ficheros de upstream modificados: `tools/delegate_tool_child_run.py` (dos enganches de dos líneas en `_ChildRun.seed_workspace` y `_ChildRun.cleanup`); `hermes_cli/config_runtime_keys.py` (una entrada en `CORE_RUNTIME_KEYS`)
-- Ficheros nuevos: `tools/container_runner/` (`__init__.py`, `config.py`, `policy.py`, `lifecycle.py`)
+- Ficheros nuevos: `tools/container_runner/` (`__init__.py`, `config.py`, `policy.py`, `lifecycle.py`, `verify.py`)
 - Tests: `tests/tools/test_container_runner.py` y `tests/integration/test_container_runner_docker.py`
 - Evals afectados: Ciclo de vida, Aislamiento, Secretos, Red, Reaper, Zombis, Entorno por defecto
-- Riesgo de conflicto con upstream: por evaluar en la fase 5
-- Notas de sincronización: —
+- Riesgo de conflicto con upstream: alto (`tools/delegate_tool_child_run.py`: 62 commits de upstream en 90 días; `hermes_cli/config_runtime_keys.py`: 8, riesgo bajo)
+- Notas de sincronización: si upstream reordena `seed_workspace` o `cleanup`, el enganche de creación va después de sembrar el cwd y el alias del hijo (si va antes, `record_session_cwd` pisa el cwd del sandbox) y el de destrucción después de `_detach_child` y antes de `_close_child`
 
 ## F-002 · Registro de contratos de subagente
 
