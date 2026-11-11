@@ -1,0 +1,442 @@
+"""F-001: container runner prototype, logic tests (no Docker daemon; docker calls are doubles)."""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import threading
+from types import SimpleNamespace
+
+import pytest
+
+from tools import delegate_tool
+from tools.container_runner import config as cr_config
+from tools.container_runner import lifecycle
+from tools.container_runner.config import ContainerRunnerError
+from tools.environments import docker as docker_env
+from tools.terminal_scope import (
+    TerminalPolicyRefusal, TerminalPolicyUnavailable, get_terminal_scope, reset_terminal_scope,
+    set_terminal_scope, terminal_env,
+)
+
+DIGEST_IMAGE = "debian@sha256:" + "ab" * 32
+
+
+def _set_cfg(monkeypatch, section):
+    monkeypatch.setattr(delegate_tool, "_load_config", lambda: {"container_runner": section} if section is not None else {})
+
+
+@pytest.fixture
+def enabled(monkeypatch):
+    _set_cfg(monkeypatch, {"enabled": True, "image": DIGEST_IMAGE})
+    monkeypatch.setattr(delegate_tool, "_get_worktree_isolation", lambda: False)
+    monkeypatch.setattr("tools.delegate_tool_config._get_worktree_isolation", lambda: False)
+
+
+@pytest.fixture
+def backend(monkeypatch):
+    """Doubles for everything that would talk to Docker; records what the runner asked of upstream."""
+    calls = SimpleNamespace(cleanup=[], ensure=[], sweep=[], ensure_result=object())
+    monkeypatch.setattr(lifecycle, "_require_local_image", lambda image: None)
+    monkeypatch.setattr(lifecycle, "_remove_labeled", lambda task_id: calls.sweep.append(task_id))
+    import tools.terminal_tool_lifecycle as tl
+
+    def _ensure(task_id=None):
+        calls.ensure.append(task_id)
+        return calls.ensure_result
+
+    monkeypatch.setattr(tl, "ensure_task_env", _ensure)
+    monkeypatch.setattr(tl, "cleanup_vm", lambda key, force_remove=False: calls.cleanup.append((key, force_remove)))
+    yield calls
+    assert lifecycle._ACTIVE == {}, "a sandbox record leaked out of the test"
+    assert get_terminal_scope() is None, "a terminal scope leaked out of the test"
+
+
+def _child(**attrs):
+    return SimpleNamespace(**attrs)
+
+
+def _overrides(task_id):
+    from tools.terminal_tool import resolve_task_overrides
+    return resolve_task_overrides(task_id)
+
+
+# --- flag off: identical to upstream ------------------------------------------------------------------
+
+@pytest.mark.parametrize("section", [None, {}, {"enabled": False, "image": DIGEST_IMAGE}, {"image": DIGEST_IMAGE}])
+def test_flag_off_hooks_are_inert_and_flow_matches_upstream(monkeypatch, section):
+    # F-001: with the flag absent/false the two hooks add no override, no scope and no teardown call.
+    _set_cfg(monkeypatch, section)
+    spies = []
+    import tools.terminal_scope as scope_mod
+    from tools import terminal_tool
+    import tools.terminal_tool_lifecycle as tl
+    monkeypatch.setattr(terminal_tool, "register_task_env_overrides", lambda *a, **k: spies.append("overrides"))
+    monkeypatch.setattr(scope_mod, "set_terminal_scope", lambda *a, **k: spies.append("scope"))
+    monkeypatch.setattr(tl, "cleanup_vm", lambda *a, **k: spies.append("cleanup_vm"))
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: spies.append("subprocess"))
+
+    from tools.delegate_tool_child_run import _ChildRun
+    child = _child()
+    parent = SimpleNamespace(_current_task_id="parent-task", _active_children=[child],
+                             _active_children_lock=threading.Lock())
+    run = _ChildRun(child, parent, 0, "goal", None, None, heartbeat=SimpleNamespace(stop=lambda: None))
+    run.seed_workspace()
+    # Upstream seeding still happens: the child follows the parent's container.
+    assert terminal_tool._container_aliases[run.child_task_id] == "parent-task"
+    assert get_terminal_scope() is None
+    run.cleanup(heartbeat=run.heartbeat, child_pool=None, leased_cred_id=None, close_deferred=False)
+
+    assert spies == []
+    assert lifecycle._ACTIVE == {}
+    terminal_tool._container_aliases.pop(run.child_task_id, None)
+
+
+# --- configuration: fail closed -----------------------------------------------------------------------
+
+@pytest.mark.parametrize("image", [
+    "", "   ", None, 42, "debian", "debian:latest", "debian@sha256:abc", "debian@sha256:" + "g" * 64,
+    "debian@sha256:" + "AB" * 32, "debian@sha256:" + "ab" * 32 + " --privileged", "@sha256:" + "ab" * 32,
+])
+def test_image_without_digest_fails_closed_and_registers_nothing(monkeypatch, backend, image):
+    # F-001: the image must be name@sha256:<64 hex>; any other value stops the task before anything exists.
+    _set_cfg(monkeypatch, {"enabled": True, "image": image})
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: pytest.fail("docker must not be called"))
+    with pytest.raises(ContainerRunnerError):
+        lifecycle.prepare(_child(), "child-1")
+    assert backend.ensure == [] and backend.cleanup == []
+    assert get_terminal_scope() is None
+    assert _overrides("child-1") == {}
+
+
+def test_image_missing_from_config_fails_closed(monkeypatch, backend):
+    # F-001: enabled without an image is an error, not a fallback to the parent's image.
+    _set_cfg(monkeypatch, {"enabled": True})
+    with pytest.raises(ContainerRunnerError, match="image is required"):
+        lifecycle.prepare(_child(), "child-1")
+
+
+def test_enabled_flag_parsing(monkeypatch):
+    # F-001: only truthy values enable; a malformed section means off.
+    for section, expected in (({"enabled": True}, True), ({"enabled": "true"}, True), ({"enabled": "no"}, False),
+                              ({}, False), ("nonsense", False), (None, False)):
+        _set_cfg(monkeypatch, section)
+        assert cr_config.is_enabled() is expected
+
+
+def test_routed_profile_child_is_refused(monkeypatch, enabled, backend, tmp_path):
+    # F-001: child_profile_scope would replace our scope with the routed profile's policy -> refuse.
+    other = tmp_path / "other-profile"
+    other.mkdir()
+    with pytest.raises(ContainerRunnerError, match="profile-routed"):
+        lifecycle.prepare(_child(_delegate_profile_home=str(other)), "child-1")
+    assert backend.ensure == []
+
+
+def test_worktree_isolation_is_refused(monkeypatch, enabled, backend):
+    # F-001: a host git worktree makes no sense for a sandboxed child.
+    monkeypatch.setattr("tools.delegate_tool_config._get_worktree_isolation", lambda: True)
+    with pytest.raises(ContainerRunnerError, match="worktree_isolation"):
+        lifecycle.prepare(_child(), "child-1")
+
+
+def test_refusal_scope_of_parent_fails_closed(enabled, backend):
+    # F-001: an unresolvable parent policy is respected: no sandbox, no fallback to ambient env.
+    token = set_terminal_scope(TerminalPolicyRefusal("profile .env unreadable"))
+    try:
+        with pytest.raises(ContainerRunnerError, match="unreadable"):
+            lifecycle.prepare(_child(), "child-1")
+        assert isinstance(get_terminal_scope(), TerminalPolicyRefusal)
+    finally:
+        reset_terminal_scope(token)
+    assert backend.ensure == []
+
+
+def test_image_not_local_fails_before_creating_anything(monkeypatch, enabled):
+    # F-001: no pull, no fallback: a missing image is a clear error and leaves no state.
+    monkeypatch.setattr(lifecycle, "_docker_run", lambda docker, argv: subprocess.CompletedProcess(
+        argv, 1, stdout="", stderr="Error: No such image"))
+    monkeypatch.setattr(lifecycle, "_docker", lambda: "docker")
+    with pytest.raises(ContainerRunnerError, match="not available locally"):
+        lifecycle.prepare(_child(), "child-1")
+    assert lifecycle._ACTIVE == {} and get_terminal_scope() is None and _overrides("child-1") == {}
+
+
+def test_container_creation_failure_rolls_back_and_does_not_fall_back(enabled, backend):
+    # F-001: ensure_task_env returns None when the daemon/image fails: the task fails, state is rolled back.
+    backend.ensure_result = None
+    with pytest.raises(ContainerRunnerError, match="could not create"):
+        lifecycle.prepare(_child(), "child-1")
+    assert backend.cleanup  # rollback went through release()
+    assert get_terminal_scope() is None
+    assert _overrides("child-1") == {}
+
+
+# --- flag on: override, scope, docker run argv --------------------------------------------------------
+
+def test_prepare_registers_override_scope_and_own_container_key(enabled, backend):
+    # F-001: image override gives the child a key of its own (not the parent's), under a docker/no-network scope.
+    from tools.terminal_tool import _resolve_container_task_id, register_container_alias
+    register_container_alias("child-1", "parent-1")
+    lifecycle.prepare(_child(), "child-1")
+    try:
+        assert _overrides("child-1") == {"docker_image": DIGEST_IMAGE, "cwd": "/root"}
+        assert _resolve_container_task_id("child-1") == "child-1" != _resolve_container_task_id("parent-1")
+        scope = get_terminal_scope()
+        assert terminal_env("TERMINAL_ENV") == "docker"
+        assert terminal_env("TERMINAL_DOCKER_IMAGE") == DIGEST_IMAGE
+        assert terminal_env("TERMINAL_DOCKER_NETWORK") == "false"
+        assert terminal_env("TERMINAL_DOCKER_ORPHAN_REAPER") == "false"
+        assert terminal_env("TERMINAL_CONTAINER_PERSISTENT") == "false"
+        assert backend.ensure == ["child-1"]
+        assert scope is lifecycle._ACTIVE["child-1"].scope
+    finally:
+        lifecycle.release("child-1")
+    assert backend.cleanup == [("child-1", True)]
+    assert backend.sweep == ["child-1"]
+
+
+def test_prepare_is_idempotent(enabled, backend):
+    # F-001: a second prepare for the same task changes nothing.
+    lifecycle.prepare(_child(), "child-1")
+    try:
+        first = get_terminal_scope()
+        lifecycle.prepare(_child(), "child-1")
+        assert get_terminal_scope() is first and backend.ensure == ["child-1"]
+    finally:
+        lifecycle.release("child-1")
+
+
+def test_docker_run_argv_is_hardened_and_secret_free(monkeypatch, enabled, backend):
+    # F-001: the real DockerEnvironment, driven by the child's scope, builds the expected `docker run`.
+    monkeypatch.setenv("OPENAI_API_KEY", "test-secret")
+    monkeypatch.setenv("TERMINAL_DOCKER_FORWARD_ENV", json.dumps(["OPENAI_API_KEY"]))  # parent policy: forwards a key
+    monkeypatch.setenv("TERMINAL_DOCKER_VOLUMES", json.dumps(["/etc:/host-etc"]))
+    monkeypatch.setenv("TERMINAL_DOCKER_ENV", json.dumps({"X": "test-secret"}))
+    calls = []
+    monkeypatch.setattr(docker_env, "_cgroup_limits_ok", True)  # the probe is a docker call of its own; covered in the integration lane
+
+    def _run(cmd, **kwargs):
+        calls.append((list(cmd), kwargs))
+        out = "fake-container-id\n" if cmd[1:2] == ["run"] else ""
+        return subprocess.CompletedProcess(cmd, 0, stdout=out, stderr="")
+
+    monkeypatch.setattr(docker_env.subprocess, "run", _run)
+    monkeypatch.setattr(docker_env.DockerEnvironment, "init_session", lambda self: None)
+    monkeypatch.setattr(docker_env, "reclaim_sandbox_files", lambda *a, **k: None)
+    lifecycle.prepare(_child(), "child-1")
+    try:
+        from tools.terminal_tool import _get_env_config
+        from tools.terminal_tool_lifecycle import _create_configured_env
+        config = _get_env_config()
+        _create_configured_env(config, "docker", image=DIGEST_IMAGE, cwd="/root", timeout=60, task_id="child-1",
+                               host_cwd=None)
+    finally:
+        lifecycle.release("child-1")
+    run_cmds = [c for c, _ in calls if c[1:3] == ["run", "-d"]]
+    assert len(run_cmds) == 1
+    argv = run_cmds[0]
+    assert argv[argv.index("--name") + 1].startswith("hermes-")
+    assert DIGEST_IMAGE in argv and argv.index(DIGEST_IMAGE) > argv.index("--read-only")
+    assert argv.count("--network=none") == 1
+    assert "--read-only" in argv and "--pull=never" in argv
+    assert "--init" in argv and "--cap-drop" in argv and "no-new-privileges" in argv
+    labels = [argv[i + 1] for i, a in enumerate(argv) if a == "--label"]
+    for expected in ("dockerai.managed=1", "dockerai.kind=subagent", "dockerai.task-id=child-1"):
+        assert expected in labels
+    assert any(label.startswith("dockerai.agent=") for label in labels)
+    assert "-e" not in argv, "no env forwarding"
+    # Open finding (F-001 report, point 5): upstream always adds read-only binds of HERMES_HOME data
+    # (skills, caches, images, attachments); no TERMINAL_* key switches them off. Nothing else may be bound.
+    binds = [argv[i + 1] for i, a in enumerate(argv) if a == "-v"]
+    assert binds and all(b.endswith(":ro") and ":/root/.hermes/" in b for b in binds), binds
+    assert "test-secret" not in " ".join(argv) and "/host-etc" not in " ".join(argv)
+    assert all((kw.get("env") is None) for c, kw in calls if c[1:2] == ["run"])
+
+
+# --- release on every path ----------------------------------------------------------------------------
+
+class _Child:
+    """Child double whose conversation behaviour is injected; records the task id it ran under."""
+
+    def __init__(self, behaviour):
+        self.tool_progress_callback = None
+        self._credential_pool = None
+        self._delegate_saved_tool_names = []
+        self._delegate_role = "leaf"
+        self._delegate_depth = 1
+        self._subagent_id = None
+        self.model = "test-model"
+        self.session_prompt_tokens = self.session_completion_tokens = 0
+        self.session_estimated_cost_usd = 0.0
+        self.session_cost_status = "unknown"
+        self.behaviour = behaviour
+        self.task_id = None
+        self.interrupted = threading.Event()
+
+    def run_conversation(self, **kwargs):
+        self.task_id = kwargs["task_id"]
+        return self.behaviour(self)
+
+    def hard_interrupt(self, _reason=None):
+        self.interrupted.set()
+
+    def get_activity_summary(self):
+        return {"api_call_count": 1}
+
+    def close(self):
+        pass
+
+
+def _parent(child):
+    return SimpleNamespace(session_id="parent-session", _current_task_id=None, _active_children=[child],
+                           _active_children_lock=threading.Lock())
+
+
+def _ok(_child):
+    return {"final_response": "done", "completed": True, "interrupted": False, "api_calls": 1, "messages": []}
+
+
+def _boom(_child):
+    raise RuntimeError("model call exploded")
+
+
+def _interrupted(_child):
+    return {"final_response": "", "completed": False, "interrupted": True, "api_calls": 1, "messages": []}
+
+
+@pytest.mark.parametrize("behaviour, status", [(_ok, "completed"), (_boom, "error"), (_interrupted, "interrupted")])
+def test_release_runs_on_success_error_and_interruption(monkeypatch, enabled, backend, behaviour, status):
+    # F-001: container destroyed with force_remove on every non-timeout path; parent's scope restored.
+    monkeypatch.setattr(delegate_tool, "_get_child_timeout", lambda: None)
+    child = _Child(behaviour)
+    entry = delegate_tool._run_single_child(task_index=0, goal="g", child=child, parent_agent=_parent(child))
+    assert entry["status"] == status
+    assert backend.ensure == [child.task_id]
+    assert backend.cleanup == [(child.task_id, True)]
+    assert backend.sweep == [child.task_id]
+    assert _overrides(child.task_id) == {}
+
+
+def test_prepare_failure_fails_the_task_with_a_clear_error(monkeypatch, enabled, backend):
+    # F-001: creation failure inside the child lifecycle -> task error, conversation never starts.
+    monkeypatch.setattr(delegate_tool, "_get_child_timeout", lambda: None)
+    backend.ensure_result = None
+    child = _Child(_ok)
+    entry = delegate_tool._run_single_child(task_index=0, goal="g", child=child, parent_agent=_parent(child))
+    assert entry["status"] == "error" and "could not create the sandbox container" in entry["error"]
+    assert child.task_id is None
+
+
+def test_release_after_timeout_destroys_sandbox_and_poisons_late_worker(monkeypatch, enabled, backend):
+    # F-001: close_deferred timeout: container removed, worker cannot plan a new sandbox or reach the parent's.
+    monkeypatch.setattr(delegate_tool, "_get_child_timeout", lambda: 0.5)
+    release_ok, observed = threading.Event(), {}
+
+    def _slow(child):
+        assert terminal_env("TERMINAL_ENV") == "docker"  # worker sees the child's scope while alive
+        assert child.interrupted.wait(timeout=30)
+        assert release_ok.wait(timeout=30)
+        try:
+            terminal_env("TERMINAL_ENV")
+        except TerminalPolicyUnavailable as exc:
+            observed["late"] = exc
+        from tools.terminal_tool import _get_env_config
+        try:
+            _get_env_config()
+        except TerminalPolicyUnavailable as exc:
+            observed["late_config"] = exc
+        return _interrupted(child)
+
+    child = _Child(_slow)
+    from tools.daemon_pool import DaemonThreadPoolExecutor
+    submit = DaemonThreadPoolExecutor.submit
+
+    def submit_started(executor, *a, **k):
+        future = submit(executor, *a, **k)
+        deadline = threading.Event()
+        while child.task_id is None and not deadline.wait(0.01):
+            pass
+        return future
+
+    monkeypatch.setattr(DaemonThreadPoolExecutor, "submit", submit_started)
+    entry = delegate_tool._run_single_child(task_index=0, goal="g", child=child, parent_agent=_parent(child))
+    assert entry["status"] == "timeout"
+    assert backend.cleanup == [(child.task_id, True)], "sandbox destroyed even though the worker is still alive"
+    assert lifecycle._ACTIVE == {} and get_terminal_scope() is None
+    release_ok.set()
+    for _ in range(300):
+        if "late_config" in observed:
+            break
+        threading.Event().wait(0.05)
+    assert "released" in str(observed["late"]) and "late_config" in observed
+
+
+def test_release_is_idempotent_and_ignores_unknown_tasks(enabled, backend):
+    # F-001: second release / release of a never-prepared child (e.g. _release_unstarted_child) is a no-op.
+    lifecycle.release("never-prepared")
+    lifecycle.prepare(_child(), "child-1")
+    lifecycle.release("child-1")
+    lifecycle.release("child-1", close_deferred=True)
+    assert backend.cleanup == [("child-1", True)]
+
+
+def test_unstarted_child_registers_nothing(enabled, backend):
+    # F-001: upstream's teardown for a child that never ran touches neither prepare nor release.
+    from tools.delegate_tool_dispatch import _release_unstarted_child
+    child = _child(close=lambda: None)
+    parent = _parent(child)
+    _release_unstarted_child(SimpleNamespace(parent_agent=parent), child)
+    assert lifecycle._ACTIVE == {} and backend.ensure == [] and backend.cleanup == []
+
+
+def test_release_survives_failing_steps_and_still_restores_everything(monkeypatch, enabled, backend):
+    # F-001: a failing teardown is logged, never raised, and the remaining steps still run.
+    import tools.terminal_tool_lifecycle as tl
+    monkeypatch.setattr(tl, "cleanup_vm", lambda *a, **k: (_ for _ in ()).throw(OSError("docker gone")))
+    lifecycle.prepare(_child(), "child-1")
+    lifecycle.release("child-1")
+    assert backend.sweep == ["child-1"]
+    assert get_terminal_scope() is None and _overrides("child-1") == {}
+
+
+def test_child_scope_close_blocks_every_read():
+    # F-001: poisoned scope: terminal_env cannot be answered, so nothing can be planned from it.
+    from tools.container_runner.policy import ChildScope
+    scope = ChildScope({"TERMINAL_ENV": "docker"})
+    token = set_terminal_scope(scope)
+    try:
+        assert terminal_env("TERMINAL_ENV") == "docker"
+        scope.close()
+        with pytest.raises(TerminalPolicyUnavailable):
+            terminal_env("TERMINAL_ENV")
+        with pytest.raises(TerminalPolicyUnavailable):
+            scope["TERMINAL_ENV"]
+    finally:
+        reset_terminal_scope(token)
+
+
+def test_sweep_removes_only_labeled_containers(monkeypatch):
+    # F-001: the verification step filters on dockerai.managed=1 AND this task's id, and retries a bounded number of times.
+    seen = []
+    listing = iter(["abc def\n", ""])
+
+    def _fake(docker, argv):
+        seen.append(argv)
+        return subprocess.CompletedProcess(argv, 0, stdout=next(listing) if argv[0] == "ps" else "", stderr="")
+
+    monkeypatch.setattr(lifecycle, "_docker_run", _fake)
+    monkeypatch.setattr(lifecycle, "_docker", lambda: "docker")
+    lifecycle._remove_labeled("child-1")
+    ps = seen[0]
+    assert "label=dockerai.managed=1" in ps and "label=dockerai.task-id=child-1" in ps
+    assert seen[1] == ["rm", "-f", "abc", "def"]
+
+
+def test_sweep_reports_a_container_that_will_not_die(monkeypatch):
+    # F-001: a survivor after the bounded attempts is an error, not silence.
+    monkeypatch.setattr(lifecycle, "_docker", lambda: "docker")
+    monkeypatch.setattr(lifecycle, "_docker_run", lambda d, argv: subprocess.CompletedProcess(
+        argv, 0, stdout="abc\n" if argv[0] == "ps" else "", stderr=""))
+    with pytest.raises(ContainerRunnerError, match="survived"):
+        lifecycle._remove_labeled("child-1")
