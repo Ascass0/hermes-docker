@@ -29,7 +29,7 @@ Formato de cada entrada: ver fork/docs/05-registro-de-divergencias.md
 - Ficheros nuevos: previsto: módulo de contratos dentro de `tools/container_runner/` (por determinar)
 - Tests: por determinar
 - Evals afectados: Contrato
-- Riesgo de conflicto con upstream: por evaluar en la fase 5
+- Riesgo de conflicto con upstream: alto (`hermes_cli/main.py`: 428 commits de upstream en 90 días; `gateway/run_startup.py`: 164); detalle en el informe de validación, sección 6
 - Notas de sincronización: —
 
 ## F-003 · `delegate_task` con enum de tipos
@@ -42,7 +42,7 @@ Formato de cada entrada: ver fork/docs/05-registro-de-divergencias.md
 - Ficheros nuevos: previsto: plugin `plugins/delegation/<nombre>/` (nombre por determinar)
 - Tests: por determinar
 - Evals afectados: Enum
-- Riesgo de conflicto con upstream: por evaluar en la fase 5
+- Riesgo de conflicto con upstream: alto (`tools/delegate_tool.py`: 123 commits de upstream en 90 días); detalle en el informe de validación, sección 6
 - Notas de sincronización: —
 
 ## F-004 · Filtrado de tools y MCPs por contrato
@@ -55,7 +55,7 @@ Formato de cada entrada: ver fork/docs/05-registro-de-divergencias.md
 - Ficheros nuevos: previsto: hook `pre_tool_call` en un plugin (por determinar)
 - Tests: por determinar
 - Evals afectados: Filtrado
-- Riesgo de conflicto con upstream: por evaluar en la fase 5
+- Riesgo de conflicto con upstream: alto (`tools/delegate_tool.py`: 123 commits en 90 días; `toolsets.py`: 73); detalle en el informe de validación, sección 6
 - Notas de sincronización: —
 
 ## F-005 · Ciclo de vida de MCPs bajo demanda
@@ -68,7 +68,7 @@ Formato de cada entrada: ver fork/docs/05-registro-de-divergencias.md
 - Ficheros nuevos: por determinar (lanzador de MCP en contenedor)
 - Tests: por determinar
 - Evals afectados: MCP, Reaper
-- Riesgo de conflicto con upstream: por evaluar en la fase 5
+- Riesgo de conflicto con upstream: bajo (ningún fichero de upstream previsto); detalle en el informe de validación, sección 6
 - Notas de sincronización: —
 
 ## F-006 · Artefactos `/input` y `/output` con manifiesto
@@ -81,7 +81,7 @@ Formato de cada entrada: ver fork/docs/05-registro-de-divergencias.md
 - Ficheros nuevos: por determinar
 - Tests: por determinar
 - Evals afectados: Artefactos, Aislamiento, Reaper
-- Riesgo de conflicto con upstream: por evaluar en la fase 5
+- Riesgo de conflicto con upstream: alto (`tools/delegate_tool_child_run.py`: 62 commits en 90 días), salvo que vaya dentro del enganche de F-001; detalle en el informe de validación, sección 6
 - Notas de sincronización: —
 
 ## F-007 · Proveedor de capacidad
@@ -94,7 +94,7 @@ Formato de cada entrada: ver fork/docs/05-registro-de-divergencias.md
 - Ficheros nuevos: por determinar
 - Tests: por determinar
 - Evals afectados: Capacidad
-- Riesgo de conflicto con upstream: por evaluar en la fase 5
+- Riesgo de conflicto con upstream: bajo (ningún fichero de upstream previsto); detalle en el informe de validación, sección 6
 - Notas de sincronización: —
 
 ## F-008 · Modelo por tipo de subagente
@@ -107,7 +107,7 @@ Formato de cada entrada: ver fork/docs/05-registro-de-divergencias.md
 - Ficheros nuevos: ninguno previsto
 - Tests: por determinar
 - Evals afectados: ninguno de la tabla del mecanismo (la elección de modelo se valida con evals de DOckerAI)
-- Riesgo de conflicto con upstream: por evaluar en la fase 5
+- Riesgo de conflicto con upstream: bajo (ningún fichero de upstream previsto); detalle en el informe de validación, sección 6
 - Notas de sincronización: —
 
 ## F-009 · Imagen slim
@@ -120,7 +120,7 @@ Formato de cada entrada: ver fork/docs/05-registro-de-divergencias.md
 - Ficheros nuevos: previsto: Dockerfile propio (por determinar)
 - Tests: por determinar
 - Evals afectados: ninguno de la tabla del mecanismo
-- Riesgo de conflicto con upstream: por evaluar en la fase 5
+- Riesgo de conflicto con upstream: bajo (Dockerfile propio; no edita el de upstream); detalle en el informe de validación, sección 6
 - Notas de sincronización: —
 
 ## F-010 · Entornos de ejecución configurables
@@ -133,5 +133,5 @@ Formato de cada entrada: ver fork/docs/05-registro-de-divergencias.md
 - Ficheros nuevos: por determinar (interfaz `ExecutionBackend` y resolución de engine y runtime)
 - Tests: por determinar
 - Evals afectados: Entorno por defecto, Runtime, Sin degradación, Disponibilidad, Nivel mínimo, Engine remoto
-- Riesgo de conflicto con upstream: por evaluar en la fase 5
+- Riesgo de conflicto con upstream: bajo con la alternativa B (ningún fichero de upstream); alto con la A (`tools/environments/docker.py`); detalle en el informe de validación, sección 6
 - Notas de sincronización: —

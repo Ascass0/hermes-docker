@@ -53,4 +53,4 @@ Cada cambio va detrás de un flag de configuración y tiene tests que lo verific
 
 ## Estado
 
-Fase 0: [validación inicial](docs/procedure/07-validacion-inicial.md) en curso. Ver el [informe](docs/validation-report.md).
+Fase 0: [validación inicial](docs/procedure/07-validacion-inicial.md) completa, pendiente de la decisión de Gorka sobre el resultado propuesto ([informe, sección 7](docs/validation-report.md#7-resultado-propuesto-y-decisión)).
