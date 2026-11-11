@@ -30,6 +30,7 @@ logger = logging.getLogger(__name__)
 # Core-owned keys read at runtime but deliberately absent from DEFAULT_CONFIG -> their reader.
 CORE_RUNTIME_KEYS: dict[str, str] = {
     "computer_use.backend": "plugins/computer_use/__init__.py configured_backend_name() (unset = cua)",
+    "delegation.container_runner": "tools/container_runner/config.py is_enabled() / validated_image() (F-001; unset = off)",
     "dashboard.kanban": "plugins/kanban/dashboard/plugin_api.py (bundled dashboard tab preferences)",
 }
 
