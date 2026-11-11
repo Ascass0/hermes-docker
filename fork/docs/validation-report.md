@@ -374,7 +374,7 @@ El riesgo depende más del punto exacto que del fichero: los enganches de F-001 
 | F-009 | Ninguno | 0 | Dockerfile propio | — | Obstáculo: `docker/build_agent.py:21` exige frontends |
 | F-010 | Ninguno con B; con A, internos de `tools/environments/docker.py` | 0 con B | Interfaz `ExecutionBackend` y backend Docker propio | — con B | Con A habría que tocar internos de upstream |
 
-Total estimado: unas 13-33 líneas en 5-7 ficheros de upstream, todas detrás de flags y en puntos de enganche. El resto es código propio del fork.
+Total estimado: unas 13-33 líneas en 5-6 ficheros de upstream, todas detrás de flags y en puntos de enganche. El resto es código propio del fork.
 
 ## 7. Resultado propuesto y decisión
 
