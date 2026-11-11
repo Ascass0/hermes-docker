@@ -576,6 +576,10 @@ def test_verification_accepts_a_fully_hardened_container(monkeypatch):
     ({"HostConfig.IpcMode": "container:abc"}, "IpcMode"),
     ({"HostConfig.UsernsMode": "host"}, "UsernsMode"),
     ({"HostConfig.Devices": [{"PathOnHost": "/dev/kmsg"}]}, "devices"),
+    ({"HostConfig.SecurityOpt": ["no-new-privileges", "seccomp=unconfined"]}, "unconfined"),
+    ({"HostConfig.SecurityOpt": ["no-new-privileges", "apparmor=unconfined"]}, "unconfined"),
+    ({"HostConfig.SecurityOpt": ["no-new-privileges", "systempaths=unconfined"]}, "unconfined"),
+    ({"HostConfig.Sysctls": {"net.ipv4.ip_forward": "1"}}, "sysctls"),
 ])
 def test_verification_fails_closed_for_each_missing_hardening(monkeypatch, override, message):
     # F-001: upstream silently drops hardening (cgroup probe, snap compat, egress env); the live container decides.

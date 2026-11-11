@@ -36,4 +36,3 @@ def validated_image() -> str:
         raise ContainerRunnerError(
             f"delegation.container_runner.image must be pinned by digest (name@sha256:<64 hex>), got {image!r}")
     return image
-

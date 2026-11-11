@@ -118,6 +118,8 @@ def _hardening_problems(info: dict, image: str) -> list[str]:
         (f"IpcMode {host.get('IpcMode')!r} is not allowed", (host.get("IpcMode") or "") in _ALLOWED_NAMESPACE_MODES),
         ("UsernsMode is set", not host.get("UsernsMode")),
         ("host devices are exposed", not host.get("Devices")),
+        ("a security profile is unconfined", not any("unconfined" in o for o in host.get("SecurityOpt") or [])),
+        ("sysctls are set", not host.get("Sysctls")),
         (f"image is not {image}", (info.get("Config") or {}).get("Image") == image),
     )
     return [msg for msg, ok in checks if not ok]
