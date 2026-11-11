@@ -36,6 +36,8 @@ Cada cambio va detrás de un flag de configuración y tiene tests que lo verific
 | [07 · Purga](docs/07-purga.md) | Estrategia de eliminación de código |
 | [08 · Licencias y marcas](docs/08-licencias-y-marcas.md) | Obligaciones legales |
 | [09 · Mecanismos de la comunidad](docs/09-mecanismos-de-la-comunidad.md) | Criterio para integrar mejoras de la comunidad |
+| [Informe de validación](docs/validation-report.md) | Entregable de la validación inicial: línea base, localización en el código y decisión |
+| [Mapa de rutas](upstream-paths.yaml) | Clasificación de las rutas de upstream (primer borrador) |
 
 ### Procedimientos
 
@@ -51,4 +53,4 @@ Cada cambio va detrás de un flag de configuración y tiene tests que lo verific
 
 ## Estado
 
-Fase 0: pendiente de la [validación inicial](docs/procedure/07-validacion-inicial.md).
+Fase 0: [validación inicial](docs/procedure/07-validacion-inicial.md) en curso. Ver el [informe](docs/validation-report.md).
