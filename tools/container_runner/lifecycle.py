@@ -59,6 +59,7 @@ def prepare(child: Any, task_id: str) -> None:
         raise ContainerRunnerError("container runner is incompatible with delegation.worktree_isolation")
     verify.require_no_credential_mounts()
     verify.require_no_egress_proxy()
+    verify.require_no_env_passthrough()
     _require_local_image(image)
 
     from tools.terminal_scope import set_terminal_scope
@@ -77,8 +78,12 @@ def prepare(child: Any, task_id: str) -> None:
         sandbox.key = _resolve_container_task_id(task_id)
         from tools.terminal_tool_lifecycle import ensure_task_env
 
-        if ensure_task_env(task_id) is None:  # swallows the cause; it is in the log
+        env = ensure_task_env(task_id)
+        if env is None:  # swallows the cause; it is in the log
             raise ContainerRunnerError(f"could not create the sandbox container for task {task_id}")
+        verify.close_env_passthrough(env)
+        # Passthrough registered while the env was being created may already be in its session snapshot.
+        verify.require_no_env_passthrough()
         _verify_sandbox(sandbox, image)
     except BaseException:
         release(task_id)

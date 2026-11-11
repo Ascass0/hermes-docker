@@ -43,6 +43,18 @@ def require_no_credential_mounts() -> None:
             "the docker backend would mount them into the sandbox, so the container runner refuses to start")
 
 
+def require_no_env_passthrough() -> None:
+    """DockerEnvironment injects ``-e`` for skill-registered and ``terminal.env_passthrough`` names on every exec
+    (``_profile_scoped_passthrough``), invisible to ``Config.Env``: refuse while any is registered."""
+    from tools.env_passthrough import get_all_passthrough
+
+    names = sorted(get_all_passthrough())
+    if names:
+        raise ContainerRunnerError(
+            f"{len(names)} environment passthrough name(s) are registered (skills / terminal.env_passthrough); "
+            "the docker backend would inject them into the sandbox, so the container runner refuses to start")
+
+
 def require_no_egress_proxy() -> None:
     """With ``proxy.enabled`` upstream injects proxy tokens as ``-e`` plus a CA bind mount, regardless of the network."""
     from hermes_cli.config import load_config
@@ -154,3 +166,19 @@ def _env_problems(run: DockerRun, info: dict) -> list[str]:
     injected = [e for e in config.get("Env") or [] if e not in inherited]
     return [f"injected env {e.partition('=')[0]}" for e in injected
             if e.partition("=")[0] not in _ALLOWED_INJECTED_ENV]
+
+
+def close_env_passthrough(env: Any) -> None:
+    """Pin an empty passthrough resolver on the child's *instance* so no later ``exec`` injects variables, even
+    if a skill registers some mid-task (the registry is a process-global set). Fails closed if *env* is not a
+    DockerEnvironment."""
+    from tools.environments.docker import DockerEnvironment
+
+    if not isinstance(env, DockerEnvironment):
+        raise ContainerRunnerError(f"sandbox environment is {type(env).__name__}, not a DockerEnvironment")
+    # F-001: couples to the upstream internal DockerEnvironment._resolve_passthrough_env; full F-001
+    # (alternative B of the report) must replace this.
+    env._resolve_passthrough_env = lambda: ({}, set())
+    if "-e" in env._build_init_env_args():  # also refreshes _init_env_values / _init_unset_passthrough_names
+        raise ContainerRunnerError("sandbox environment still forwards variables after closing passthrough")
+    env._init_env_args = []

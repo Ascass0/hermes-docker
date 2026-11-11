@@ -178,6 +178,23 @@ def test_container_exists_during_task_is_hardened_and_is_removed_after(runner, t
     _assert_unlabeled_launchers_absent(runner.docker_calls)
 
 
+def test_env_passthrough_registered_after_prepare_never_reaches_the_sandbox(runner, tracker, monkeypatch):
+    # F-001: a skill loaded mid-task registers passthrough globally; the child's exec must not inject it.
+    from tools.env_passthrough import clear_env_passthrough, register_env_passthrough
+    monkeypatch.setenv("DOCKERAI_TEST_SECRET", "passthrough-secret")
+    task_id = _new_task(tracker, "pass")
+    lifecycle.prepare(SimpleNamespace(), task_id)
+    try:
+        register_env_passthrough(["DOCKERAI_TEST_SECRET"])
+        for login_probe in ("env", "bash -lc env"):
+            out = _terminal(login_probe, task_id)["output"]
+            assert "DOCKERAI_TEST_SECRET" not in out and "passthrough-secret" not in out
+    finally:
+        clear_env_passthrough()
+        lifecycle.release(task_id)
+    assert _task_containers(task_id) == []
+
+
 def test_registered_credential_file_is_refused_and_no_container_is_created(runner, tracker, tmp_path):
     # F-001: DockerEnvironment would bind a registered credential file; the runner refuses before `docker run`.
     from tools.container_runner.config import ContainerRunnerError

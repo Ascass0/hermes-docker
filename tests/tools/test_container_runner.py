@@ -34,10 +34,18 @@ def enabled(monkeypatch):
     monkeypatch.setattr("tools.delegate_tool_config._get_worktree_isolation", lambda: False)
 
 
+def _fake_docker_env():
+    """A DockerEnvironment without a container: enough for the passthrough resolver and init-args logic."""
+    env = object.__new__(docker_env.DockerEnvironment)
+    env._env, env._forward_env, env._init_env_args = {}, [], []
+    env._init_env_values, env._init_unset_passthrough_names = {}, ()
+    return env
+
+
 @pytest.fixture
 def backend(monkeypatch):
     """Doubles for everything that would talk to Docker; records what the runner asked of upstream."""
-    calls = SimpleNamespace(cleanup=[], ensure=[], sweep=[], verify=[], ensure_result=object())
+    calls = SimpleNamespace(cleanup=[], ensure=[], sweep=[], verify=[], ensure_result=_fake_docker_env())
     monkeypatch.setattr(lifecycle, "_require_local_image", lambda image: None)
     monkeypatch.setattr(lifecycle, "_remove_labeled", lambda sandbox: calls.sweep.append(sandbox.task_id))
     monkeypatch.setattr(lifecycle, "_verify_sandbox", lambda sandbox, image: calls.verify.append(sandbox.sandbox_id))
@@ -666,3 +674,60 @@ def test_tasks_with_a_shared_label_prefix_get_distinct_sandbox_ids(enabled, back
     finally:
         lifecycle.release(long_prefix + "-b")  # scope tokens nest: LIFO
         lifecycle.release(long_prefix + "-a")
+
+
+# --- env passthrough (F-001) --------------------------------------------------------------------------
+
+def test_registered_env_passthrough_is_refused_before_anything_is_created(enabled, backend):
+    # F-001: skill / terminal.env_passthrough names would be injected with `-e` on every exec; fail closed.
+    from tools.env_passthrough import clear_env_passthrough, register_env_passthrough
+    register_env_passthrough(["DOCKERAI_TEST_SECRET"])
+    try:
+        with pytest.raises(ContainerRunnerError, match="passthrough"):
+            lifecycle.prepare(_child(), "child-1")
+    finally:
+        clear_env_passthrough()
+    assert backend.ensure == [] and backend.cleanup == [] and _overrides("child-1") == {}
+
+
+def test_passthrough_resolver_of_the_instance_is_empty_even_if_registered_later(monkeypatch, enabled, backend):
+    # F-001: a skill loaded mid-task registers passthrough in a process-global set; the instance ignores it.
+    from tools.env_passthrough import clear_env_passthrough, register_env_passthrough
+    monkeypatch.setenv("DOCKERAI_TEST_SECRET", "s3cret")
+    env = backend.ensure_result
+    lifecycle.prepare(_child(), "child-1")
+    try:
+        register_env_passthrough(["DOCKERAI_TEST_SECRET"])
+        assert env._resolve_passthrough_env() == ({}, set())
+        assert env._build_runtime_env_args_with_unsets() == ([], (), {})
+        assert env._init_env_args == [] and env._init_env_values == {}
+    finally:
+        clear_env_passthrough()
+        lifecycle.release("child-1")
+
+
+def test_passthrough_registered_while_the_env_is_created_fails_closed(monkeypatch, enabled, backend):
+    # F-001: the session snapshot is taken at creation, before the instance can be pinned; a registration that
+    # lands in that window may already be inside the sandbox, so the task is refused and rolled back.
+    import tools.terminal_tool_lifecycle as tl
+    from tools.env_passthrough import clear_env_passthrough, register_env_passthrough
+
+    def _ensure_while_a_skill_registers(task_id=None):
+        register_env_passthrough(["DOCKERAI_TEST_SECRET"])
+        return backend.ensure_result
+
+    monkeypatch.setattr(tl, "ensure_task_env", _ensure_while_a_skill_registers)
+    try:
+        with pytest.raises(ContainerRunnerError, match="passthrough"):
+            lifecycle.prepare(_child(), "child-1")
+    finally:
+        clear_env_passthrough()
+    assert backend.cleanup and _overrides("child-1") == {}
+
+
+def test_non_docker_environment_fails_closed(enabled, backend):
+    # F-001: anything but a DockerEnvironment cannot be pinned, so the task is refused and rolled back.
+    backend.ensure_result = object()
+    with pytest.raises(ContainerRunnerError, match="not a DockerEnvironment"):
+        lifecycle.prepare(_child(), "child-1")
+    assert backend.cleanup and _overrides("child-1") == {}
