@@ -21,6 +21,12 @@
      - Cómo invoca upstream a Docker: binario CLI (`HERMES_DOCKER_BINARY`) o SDK, y si respeta `DOCKER_HOST` por invocación.
      - Si `docker_extra_args` permite pasar `--runtime` por tarea o solo de forma global.
      - Si la abstracción de backends de terminal de upstream (`local`, `docker`, `ssh`, `modal`, `daytona`, `vercel_sandbox` y los backends de plugin como `singularity` o `sprites`) sirve como `ExecutionBackend`, y si un backend futuro podría ser un plugin en lugar de código del fork.
+   - Para F-011 a F-015 ([10](../10-uso-mixto-ciberseguridad.md)):
+     - Si upstream tiene un mecanismo de aprobación de comandos y si puede alimentarse desde el contrato (F-012).
+     - Si Hermes permite fijar argumentos de tools MCP por configuración; si es así, F-014 se descarta.
+     - Si `--network container:<pasarela>` aplica las reglas de la pasarela al tráfico del sandbox con `runc`, `runsc` y `kata` (F-011); si no, la alternativa es una red `--internal`.
+     - Si `docker pause` congela el sandbox con `runsc` y `kata` (F-013).
+     - Dónde vive el estado del engagement y el log de auditoría para que el contenedor del agente no pueda escribirlos (F-013, F-015).
 3. **Prototipo mínimo** detrás de un flag: una delegación que crea un contenedor con una imagen distinta, ejecuta un comando y lo elimina al terminar.
    - Repetirlo con `--runtime=runsc` (gVisor) y, si el host tiene KVM, con Kata (`io.containerd.kata.v2`). Comprobar en cada caso `docker exec`, el volumen con nombre con `volume-subpath`, `--read-only` y `--network none`. La documentación de Kata no describe el comportamiento de `docker exec`: hay que verificarlo.
 4. **Evaluar** el tamaño real del cambio: ficheros de upstream que hay que tocar y riesgo de conflicto.
