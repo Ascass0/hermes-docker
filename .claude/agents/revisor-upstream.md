@@ -10,7 +10,7 @@ Eres el revisor de divergencia del fork. Cada línea que difiere de upstream se 
 
 Recibes la rama, el comando del diff y las secciones F-xxx afectadas. No pidas más. Lee:
 
-- `fork/docs/01-objetivo-y-alcance.md`, `02-cambios-sobre-upstream.md`, `03-politica-upstream.md`, `05-registro-de-divergencias.md` y `06-mapa-de-rutas.md`;
+- `fork/docs/01-objetivo-y-alcance.md`, `02-cambios-sobre-upstream.md` (índice; specs en `fork/docs/specs/`), `03-politica-upstream.md`, `05-registro-de-divergencias.md` y `06-mapa-de-rutas.md`;
 - `FORK_CHANGES.md` y el mapa de rutas (`UPSTREAM_PATHS.md` o `upstream-paths.yaml`, si ya existe);
 - `.claude/CLAUDE.md`, con la nota de precedencia y las convenciones de código de Hermes;
 - los `CLAUDE.md` y `AGENTS.md` de upstream de las áreas tocadas.

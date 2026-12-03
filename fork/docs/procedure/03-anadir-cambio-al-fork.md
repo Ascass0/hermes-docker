@@ -7,7 +7,7 @@
 1. **Justificar** que no puede hacerse con plugin, skill o config en DOckerAI. Si puede, no va al fork.
 2. **Comprobar upstream:** que no exista ya, ni esté en un PR o issue abierto. Valorar si conviene proponerlo upstream.
 3. **Asignar un ID** `F-0xx` y crear su entrada en `FORK_CHANGES.md` con estado `propuesto`.
-4. **Especificar** en [02 · Cambios sobre upstream](../02-cambios-sobre-upstream.md): comportamiento, flag y diferencia con upstream.
+4. **Especificar** en una spec `fork/docs/specs/F-0xx-<slug>.md` (plantilla de spec de la metodología: comportamiento, flag, modos de fallo, criterios `AC-NN` y diferencia con upstream) y añadirla al índice de [02 · Cambios sobre upstream](../02-cambios-sobre-upstream.md).
 5. **Definir la medición** antes de implementar:
    - Tests en el fork (¿funciona?).
    - Evals en DOckerAI (¿mejora?), con la métrica esperada.

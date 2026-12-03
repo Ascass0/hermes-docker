@@ -8,16 +8,16 @@ precommit = ''
 
 [paths]
 docs = 'fork/docs'
-specs = 'fork/docs'
+specs = 'fork/docs/specs'
 adr = 'fork/docs'
 changes = 'fork/changes'
 changelog = 'fork/CHANGELOG.md'
 claude_md = '.claude/CLAUDE.md'
-tests = ['tests/**']
+tests = ['tests/fork/**']
 
 [ids.F]
 pattern = 'F-\d{3}'
-defined_in = ['fork/docs/02-cambios-sobre-upstream.md']
+defined_in = ['fork/docs/specs/*.md']
 
 [ids.ADR]
 pattern = 'ADR-\d{3}'
@@ -60,7 +60,7 @@ required = true
 
 [trace]
 links = true
-acceptance = false
+acceptance = true
 spec_kind = 'F'
 adr_kind = 'ADR'
 include = ['fork/**', 'FORK_CHANGES.md', '.claude/**', '**/*.py']

@@ -25,7 +25,7 @@ Eres el implementador de la imagen y la entrega del fork. Lo que publicas es lo 
 
 ## Ámbito
 
-F-009 de `fork/docs/02-cambios-sobre-upstream.md`, `fork/docs/04-medicion-y-ci.md`, `fork/docs/procedure/06-publicacion-de-imagen.md` y `fork/docs/08-licencias-y-marcas.md`.
+F-009 (una spec por cambio en `fork/docs/specs/F-0xx-*.md`; índice y modelo de ejecución en `fork/docs/02-cambios-sobre-upstream.md`), `fork/docs/04-medicion-y-ci.md`, `fork/docs/procedure/06-publicacion-de-imagen.md` y `fork/docs/08-licencias-y-marcas.md`.
 
 ## Conocimiento del dominio
 

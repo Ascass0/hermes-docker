@@ -10,16 +10,16 @@ Cambiar **solo** lo que no puede resolverse con plugins, skills o configuración
 
 | ID | Cambio | Especificación |
 |---|---|---|
-| F-001 | Runner de contenedores efímeros por tarea | [§ F-001](docs/02-cambios-sobre-upstream.md#f-001--runner-de-contenedores-efímeros-por-tarea) |
-| F-002 | Registro de contratos de subagente | [§ F-002](docs/02-cambios-sobre-upstream.md#f-002--registro-de-contratos-de-subagente) |
-| F-003 | `delegate_task` con enum de tipos | [§ F-003](docs/02-cambios-sobre-upstream.md#f-003--delegate_task-con-enum-de-tipos) |
-| F-004 | Filtrado de tools y MCPs por contrato | [§ F-004](docs/02-cambios-sobre-upstream.md#f-004--filtrado-de-tools-y-mcps-por-contrato) |
-| F-005 | Ciclo de vida de MCPs bajo demanda | [§ F-005](docs/02-cambios-sobre-upstream.md#f-005--ciclo-de-vida-de-mcps-bajo-demanda) |
-| F-006 | Artefactos `/input` y `/output` con manifiesto | [§ F-006](docs/02-cambios-sobre-upstream.md#f-006--artefactos-input-y-output) |
-| F-007 | Proveedor de capacidad | [§ F-007](docs/02-cambios-sobre-upstream.md#f-007--proveedor-de-capacidad) |
-| F-008 | Modelo por tipo de subagente | [§ F-008](docs/02-cambios-sobre-upstream.md#f-008--modelo-por-tipo-de-subagente) |
-| F-009 | Imagen slim | [§ F-009](docs/02-cambios-sobre-upstream.md#f-009--imagen-slim) |
-| F-010 | Entornos de ejecución configurables: engine, runtime OCI y nivel de aislamiento por contrato | [§ F-010](docs/02-cambios-sobre-upstream.md#f-010--entornos-de-ejecución-configurables) |
+| F-001 | Runner de contenedores efímeros por tarea | [F-001](docs/specs/F-001-runner-de-contenedores-efimeros.md) |
+| F-002 | Registro de contratos de subagente | [F-002](docs/specs/F-002-registro-de-contratos.md) |
+| F-003 | `delegate_task` con enum de tipos | [F-003](docs/specs/F-003-delegate-task-con-enum-de-tipos.md) |
+| F-004 | Filtrado de tools y MCPs por contrato | [F-004](docs/specs/F-004-filtrado-de-tools-y-mcps.md) |
+| F-005 | Ciclo de vida de MCPs bajo demanda | [F-005](docs/specs/F-005-ciclo-de-vida-de-mcps.md) |
+| F-006 | Artefactos `/input` y `/output` con manifiesto | [F-006](docs/specs/F-006-artefactos-input-y-output.md) |
+| F-007 | Proveedor de capacidad | [F-007](docs/specs/F-007-proveedor-de-capacidad.md) |
+| F-008 | Modelo por tipo de subagente | [F-008](docs/specs/F-008-modelo-por-tipo-de-subagente.md) |
+| F-009 | Imagen slim | [F-009](docs/specs/F-009-imagen-slim.md) |
+| F-010 | Entornos de ejecución configurables: engine, runtime OCI y nivel de aislamiento por contrato | [F-010](docs/specs/F-010-entornos-de-ejecucion-configurables.md) |
 
 Cada cambio va detrás de un flag de configuración y tiene tests que lo verifican.
 
@@ -28,7 +28,7 @@ Cada cambio va detrás de un flag de configuración y tiene tests que lo verific
 | Documento | Contenido |
 |---|---|
 | [01 · Objetivo y alcance](docs/01-objetivo-y-alcance.md) | Qué es y qué no es el fork |
-| [02 · Cambios sobre upstream](docs/02-cambios-sobre-upstream.md) | Especificación de cada cambio |
+| [02 · Cambios sobre upstream](docs/02-cambios-sobre-upstream.md) | Índice de cambios y modelo de ejecución; una spec por cambio en [`docs/specs/`](docs/specs/) |
 | [03 · Política de upstream](docs/03-politica-upstream.md) | Cómo se sigue al repositorio oficial |
 | [04 · Medición y CI](docs/04-medicion-y-ci.md) | Tests, evals del mecanismo e integración con DOckerAI |
 | [05 · Registro de divergencias](docs/05-registro-de-divergencias.md) | Formato de `FORK_CHANGES.md` |
