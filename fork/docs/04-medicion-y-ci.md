@@ -9,6 +9,18 @@
 
 ## CI del fork
 
+### Estado actual
+
+| Elemento | Estado |
+|---|---|
+| GitHub Actions | Activado; solo acciones propiedad de GitHub; `GITHUB_TOKEN` de solo lectura |
+| Workflows de upstream | Desactivados uno a uno en GitHub (`disabled_manually`); los ficheros no se tocan |
+| [`secrets.yml`](../../.github/workflows/secrets.yml) | Propio del fork, generado por claude-methodology: `gitleaks` en cada PR y en cada push a `main` y `development` |
+| `ci.required` | `true`: `mth integrate` no fusiona sin la CI en verde |
+| Protección de rama | No disponible en el plan actual del repositorio; el check lo exige `mth integrate` |
+
+Lo que lista [En cada PR](#en-cada-pr) entra en la CI cuando exista `commands.test` y los tests propios en `tests/fork/`.
+
 ### En cada PR
 
 1. Tests de upstream que siguen aplicando a las rutas mantenidas.
