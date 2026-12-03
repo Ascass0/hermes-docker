@@ -1,74 +1,77 @@
-# claude-methodology · configuración del fork (hermes-docker)
-# Se adopta con: mth init --config <este fichero>. Todo lo propio vive bajo fork/
-# para no escribir en rutas de upstream.
+# claude-methodology · regenerado por `mth reconfigure` (ver el ADR de reestructuración).
 version = 1
-remote = "origin"
+remote = 'origin'
 
 [commands]
-# La suite de upstream es enorme: se fija un comando acotado tras la validación inicial.
-test = ""
-precommit = ""
+test = ''
+precommit = ''
 
 [paths]
-docs = "fork/docs"
-specs = "fork/docs"
-adr = "fork/docs"
-changes = "fork/changes"
-changelog = "fork/CHANGELOG.md"
-claude_md = ".claude/CLAUDE.md"   # el CLAUDE.md de la raíz es de upstream
-tests = ["tests/**"]
+docs = 'fork/docs'
+specs = 'fork/docs'
+adr = 'fork/docs'
+changes = 'fork/changes'
+changelog = 'fork/CHANGELOG.md'
+claude_md = '.claude/CLAUDE.md'
+tests = ['tests/**']
 
-# Las specs del fork son las secciones F-xxx de 02-cambios-sobre-upstream.md.
 [ids.F]
 pattern = 'F-\d{3}'
-defined_in = ["fork/docs/02-cambios-sobre-upstream.md"]
+defined_in = ['fork/docs/02-cambios-sobre-upstream.md']
+
+[ids.ADR]
+pattern = 'ADR-\d{3}'
+defined_in = ['fork/docs/**/*.md']
 
 [branches]
-main = "main"
-development = "development"
+main = 'main'
+development = 'development'
 
-[branches.extra.sync]       # sincronización con upstream (procedimiento 01)
-flow = "feature"
-[branches.extra.purge]      # purga de un área (procedimiento 05)
-flow = "feature"
-[branches.extra.security]   # fix de seguridad de upstream (procedimiento 02): desde main, publica patch
-flow = "hotfix"
+[branches.extra.sync]
+flow = 'feature'
+
+[branches.extra.purge]
+flow = 'feature'
+
+[branches.extra.security]
+flow = 'hotfix'
 
 [commits]
-require_refs = ["feat", "fix", "refactor", "perf"]
-# La historia de upstream no se valida ni se lista en los merges.
-external_refs = ["refs/remotes/upstream/main"]
+require_refs = ['feat', 'fix', 'refactor', 'perf']
+external_refs = ['refs/remotes/upstream/main']
 
 [changes]
-required_for = ["feat", "fix", "hotfix", "security"]
+required_for = ['feat', 'fix', 'hotfix', 'security']
 
-# Orden de review.agents = precedencia (seguridad > corrección > divergencia > parsimonia > estilo).
 [review]
-agents = ["revisor-seguridad", "verificador", "revisor-upstream", "revisor-parsimonia", "revisor-slop"]
-required_for = ["feat", "fix", "hotfix", "security"]
+agents = ['verificador', 'revisor-seguridad', 'revisor-upstream', 'revisor-parsimonia', 'revisor-slop']
+required_for = ['feat', 'fix', 'hotfix', 'security']
 
-# revisor-upstream solo se exige si el diff toca rutas de upstream (todo salvo lo propio del fork).
 [review.paths]
-revisor-upstream = ["**", "!fork/**", "!.claude/**", "!FORK_CHANGES.md"]
+revisor-upstream = ['**', '!fork/**', '!.claude/**', '!FORK_CHANGES.md']
 
 [roles]
-coder = ""
-documenter = "documentador"
-verifier = "verificador"
+coder = ''
+documenter = 'documentador'
+verifier = 'verificador'
 
 [ci]
-# Los workflows de upstream están desactivados en el fork; activar con la CI propia.
-required = false
+required = true
 
 [trace]
 links = true
-acceptance = false          # los F-xxx no usan criterios AC-NN por fichero
-spec_kind = "F"
-adr_kind = "F"              # los ADR viven en DOckerAI; en el fork no se validan
-include = ["fork/**", "FORK_CHANGES.md", ".claude/**", "**/*.py"]
+acceptance = false
+spec_kind = 'F'
+adr_kind = 'ADR'
+include = ['fork/**', 'FORK_CHANGES.md', '.claude/**', '**/*.py']
 exclude = []
+
+[secrets]
+mode = 'block'
+hook = 'on'
+ci = 'on'
 
 [release]
 github_release = true
 sign_tags = false
-tag_prefix = "fork-v"       # nunca choca con los tags de upstream (v0.x.y)
+tag_prefix = 'fork-v'
