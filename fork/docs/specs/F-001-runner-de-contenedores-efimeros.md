@@ -105,3 +105,4 @@ Todos fallan cerrado: la tarea devuelve error, no se crea nada y no hay alternat
 | AC-12 | Reaper |
 
 - Validación: el prototipo confirmó que bastan dos enganches en el cierre y la creación del hijo, sin tocar el bucle de delegación. También mostró que el backend Docker de upstream añade montajes, variables y sondas que la configuración no controla ([informe de validación](../validation-report.md#5-prototipo-mínimo-paso-3), sección 5).
+- Extensión propuesta (borrador, no cambia esta spec hasta aprobarse): etiqueta `dockerai.engagement` ([F-013](F-013-engagements.md)) y pasarela de egreso previa al sandbox con red `controlled`, que cambia la comprobación de red de `docker inspect` ([F-011](F-011-red-con-egreso-controlado.md)).

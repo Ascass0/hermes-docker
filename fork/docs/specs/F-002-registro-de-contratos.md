@@ -49,3 +49,4 @@
 ## Notas
 
 - AC-02 corresponde al eval «Contrato» del [mecanismo](../04-medicion-y-ci.md#evals-del-mecanismo).
+- Extensión propuesta (borrador, no cambia esta spec hasta aprobarse): claves bloqueadas `approval` ([F-012](F-012-politica-de-aprobacion.md)), `mcp_bind` ([F-014](F-014-argumentos-mcp-fijados.md)), `network.mode` y `network.capabilities` ([F-011](F-011-red-con-egreso-controlado.md)).

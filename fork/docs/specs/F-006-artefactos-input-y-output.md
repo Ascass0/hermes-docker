@@ -58,3 +58,4 @@
 
 - Verificado con Docker Engine 29.3.1 y `runc`: `/input` de solo lectura, `/output` con escritura y sin acceso a otras tareas ([informe de validación](../validation-report.md#5-prototipo-mínimo-paso-3)).
 - AC-01 a AC-04 corresponden al eval «Artefactos»; AC-05 a «Reaper»; AC-06 a «Engine remoto» ([mecanismo](../04-medicion-y-ci.md#evals-del-mecanismo)).
+- Extensión propuesta (borrador, no cambia esta spec hasta aprobarse): directorio `audit/` por tarea que el sandbox no monta ([F-015](F-015-registro-de-auditoria.md)); las capturas de red cuentan para `max_size` ([F-011](F-011-red-con-egreso-controlado.md)).

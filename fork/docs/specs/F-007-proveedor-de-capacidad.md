@@ -43,3 +43,4 @@
 
 - AC-01 corresponde al eval «Capacidad» del [mecanismo](../04-medicion-y-ci.md#evals-del-mecanismo).
 - Futuro: implementación adaptativa con CPU, memoria, rate limits del LLM y memoria de GPU, con histéresis.
+- Extensión propuesta (borrador, no cambia esta spec hasta aprobarse): límites y estado por engagement, con `paused` y `halted` sin permisos ([F-013](F-013-engagements.md)), y peso de la pasarela de egreso ([F-011](F-011-red-con-egreso-controlado.md)).
