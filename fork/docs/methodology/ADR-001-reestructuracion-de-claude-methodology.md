@@ -53,7 +53,7 @@ Migraciones hechas en la rama de la reestructuración:
 
 Decisiones derivadas:
 
-1. Los ADR del fork usan `ADR-NNN` (`trace.adr_kind = "ADR"`); `F-NNN` queda reservado a los cambios sobre upstream. Motivo: con `adr_kind = "F"`, `mth update` numeró su ADR como F-011.
+1. Los ADR del fork usan `ADR-NNN` (`trace.adr_kind = "ADR"`); `F-NNN` queda reservado a los cambios sobre upstream. Motivo: con `adr_kind = "F"`, `mth update` numeró su ADR como el siguiente F-NNN libre.
 2. `paths.specs = fork/docs/specs`, `ids.F.defined_in = fork/docs/specs/*.md` y `trace.acceptance = true`.
 3. `paths.tests = tests/fork/**`: los tests propios del fork van separados; los de upstream NO DEBEN trazarse (no llevan `verifies:`).
 4. Agentes del catálogo: `revisor-fallos`, `revisor-diseno`, `revisor-adr` y `explorador-specs` instalados; `revisor-seguridad` y `revisor-parsimonia` sustituidos por los del catálogo, con el contexto del fork en su sección local. `diagnosticador` queda fuera hasta que exista `commands.test`.
