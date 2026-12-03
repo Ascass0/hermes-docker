@@ -44,11 +44,34 @@ external_refs = ['refs/remotes/upstream/main']
 required_for = ['feat', 'fix', 'hotfix', 'security']
 
 [review]
-agents = ['verificador', 'revisor-seguridad', 'revisor-upstream', 'revisor-parsimonia', 'revisor-slop']
+agents = [
+  "verificador",
+  "revisor-upstream",
+  "revisor-seguridad",
+  "revisor-fallos",
+  "revisor-adr",
+  "revisor-diseno",
+  "revisor-slop",
+  "revisor-parsimonia",
+]
 required_for = ['feat', 'fix', 'hotfix', 'security']
 
 [review.paths]
 revisor-upstream = ['**', '!fork/**', '!.claude/**', '!FORK_CHANGES.md']
+revisor-adr = [
+  "fork/docs/**",
+  "**/pyproject.toml",
+  "**/requirements*.txt",
+  "**/package.json",
+  "**/go.mod",
+  "**/Cargo.toml",
+  "**/Dockerfile*",
+  "**/compose*.y*ml",
+  "**/*.schema.json",
+  ".github/workflows/**",
+  ".gitlab-ci.yml",
+  ".gitlab/ci/**",
+]
 
 [roles]
 coder = ''
