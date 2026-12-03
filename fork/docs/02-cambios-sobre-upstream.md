@@ -28,3 +28,13 @@ Consecuencias:
 | F-008 | [Modelo por tipo de subagente](specs/F-008-modelo-por-tipo-de-subagente.md) | — |
 | F-009 | [Imagen slim](specs/F-009-imagen-slim.md) | — |
 | F-010 | [Entornos de ejecución configurables](specs/F-010-entornos-de-ejecucion-configurables.md) | `delegation.execution.enabled` |
+
+Uso mixto con ciberseguridad ([10](10-uso-mixto-ciberseguridad.md), [ADR-002](producto/ADR-002-el-scope-de-un-engagement-es-una-propiedad-de-la-red.md)); en borrador hasta pasar el [procedimiento 03](procedure/03-anadir-cambio-al-fork.md):
+
+| ID | Cambio | Flag |
+|---|---|---|
+| F-011 | [Red con egreso controlado](specs/F-011-red-con-egreso-controlado.md) | `delegation.egress.enabled` |
+| F-012 | [Política de aprobación por tool](specs/F-012-politica-de-aprobacion.md) | `delegation.approval.enabled` |
+| F-013 | [Engagements](specs/F-013-engagements.md) | `delegation.engagements.enabled` |
+| F-014 | [Argumentos MCP fijados por el runner](specs/F-014-argumentos-mcp-fijados.md) (condicional) | `mcp_bind` |
+| F-015 | [Registro de auditoría por tarea](specs/F-015-registro-de-auditoria.md) | `delegation.audit.enabled` |

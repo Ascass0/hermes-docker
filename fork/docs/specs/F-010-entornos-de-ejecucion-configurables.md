@@ -202,3 +202,4 @@ Estado de `sbx` frente a los requisitos de backend, según su documentación ofi
 | 8 | MicroVM con hipervisor: nivel `vm`. **Sí** |
 
 - Conclusión: hoy `sbx` no cumple los requisitos 1, 6 y 7. La decisión se revisa cuando cambie su documentación.
+- Extensión propuesta (borrador, no cambia esta spec hasta aprobarse): columna «compatible con `controlled`» por runtime, verificada por evals de aislamiento ([F-011](F-011-red-con-egreso-controlado.md)).

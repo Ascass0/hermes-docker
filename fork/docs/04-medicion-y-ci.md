@@ -52,10 +52,14 @@ Verifican el comportamiento del runner con contenedores reales:
 | Disponibilidad | Un engine caído retira solo sus tipos del enum; el resto de tipos sigue funcionando |
 | Nivel mínimo | Un contrato por debajo del `min_isolation` del agente se rechaza al arrancar |
 | Engine remoto | Los artefactos se transfieren, el manifiesto es correcto y el reaper limpia en ese engine |
+| Engagements (F-013) | `halt` deja cero contenedores etiquetados en menos de 30 s, también con el agente congelado, y no concede permisos tras reiniciar |
+| Egreso controlado (F-011) | Un sandbox `controlled` alcanza lo que está en scope y nada más (TCP, UDP, ICMP, SYN), por cada runtime; sin eval no hay marca `controlled` |
+| Auditoría (F-015) | Cada `exec` deja un par `start/end` y una línea alterada rompe la cadena |
+| Aprobación (F-012) | Se respeta el orden de las reglas, el timeout deniega y un contrato no relaja al agente |
 
 ### Integración con DOckerAI
 
-Antes de publicar una versión, la CI del fork dispara los evals de DOckerAI contra la imagen candidata y compara con la línea base. Una regresión bloquea la publicación.
+Los cambios F-011 a F-015 no se publican sin los evals de aislamiento de red y de engagements ([10](10-uso-mixto-ciberseguridad.md)). Antes de publicar una versión, la CI del fork dispara los evals de DOckerAI contra la imagen candidata y compara con la línea base. Una regresión bloquea la publicación.
 
 ## Métricas por cambio
 

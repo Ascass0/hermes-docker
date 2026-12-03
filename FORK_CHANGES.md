@@ -135,3 +135,68 @@ Formato de cada entrada: ver fork/docs/05-registro-de-divergencias.md
 - Evals afectados: Entorno por defecto, Runtime, Sin degradación, Disponibilidad, Nivel mínimo, Engine remoto
 - Riesgo de conflicto con upstream: bajo con la alternativa B (ningún fichero de upstream); alto con la A (`tools/environments/docker.py`); detalle en el informe de validación, sección 6
 - Notas de sincronización: —
+
+## F-011 · Red con egreso controlado
+
+- Estado: propuesto
+- Flag: delegation.egress.enabled (requiere F-013 y F-015)
+- Motivación: el scope de red solo puede aplicarse donde el runner construye la red del sandbox (F-001); un plugin no controla la creación del contenedor ni su espacio de red
+- Origen: propio (inspirado en ARTEX, AGPL-3.0, sin código reutilizado)
+- Ficheros de upstream modificados: previstos: el código de creación de contenedores de F-001 (paso previo de la pasarela); sin determinar los ficheros
+- Ficheros nuevos: por determinar
+- Tests: por determinar
+- Evals afectados: Egreso controlado (por definir en DOckerAI)
+- Riesgo de conflicto con upstream: medio (creación de contenedores, que también toca F-001)
+- Notas de sincronización: —
+
+## F-012 · Política de aprobación por tool en el contrato
+
+- Estado: propuesto
+- Flag: delegation.approval.enabled
+- Motivación: la política se evalúa antes de cada exec o llamada MCP del subagente; pendiente de revisar el mecanismo de aprobación de upstream: si puede alimentarse desde el contrato, el cambio se reduce a cargar la política en él
+- Origen: propio (inspirado en ARTEX, AGPL-3.0, sin código reutilizado)
+- Ficheros de upstream modificados: por determinar; ninguno si es un hook del runner
+- Ficheros nuevos: por determinar
+- Tests: por determinar
+- Evals afectados: Aprobación (por definir en DOckerAI)
+- Riesgo de conflicto con upstream: bajo si es un hook del runner; medio si se integra en el sistema de aprobación existente
+- Notas de sincronización: —
+
+## F-013 · Engagements: espacio de nombres, pausa y parada de emergencia
+
+- Estado: propuesto
+- Flag: delegation.engagements.enabled (requiere F-001 y F-007)
+- Motivación: la parada actúa sobre contenedores, permisos de capacidad y redes del runner y debe funcionar con el bucle del agente bloqueado; ninguna de las dos cosas es posible desde un plugin
+- Origen: propio (inspirado en ARTEX, AGPL-3.0, sin código reutilizado)
+- Ficheros de upstream modificados: ninguno previsto (afecta al runner y a F-007)
+- Ficheros nuevos: por determinar
+- Tests: por determinar
+- Evals afectados: Engagements (por definir en DOckerAI)
+- Riesgo de conflicto con upstream: bajo
+- Notas de sincronización: —
+
+## F-014 · Argumentos MCP fijados por el runner
+
+- Estado: propuesto
+- Flag: configuración `mcp_bind`; condicional
+- Motivación: solo si la validación inicial demuestra que Hermes no permite fijar argumentos de tools MCP por configuración; si lo permite, se resuelve en DOckerAI y esta entrada se retira
+- Origen: propio (inspirado en ARTEX, AGPL-3.0, sin código reutilizado)
+- Ficheros de upstream modificados: previstos: capa de tools MCP (por determinar)
+- Ficheros nuevos: por determinar
+- Tests: por determinar
+- Evals afectados: MCP (cruce entre engagements)
+- Riesgo de conflicto con upstream: medio (capa de tools MCP)
+- Notas de sincronización: —
+
+## F-015 · Registro de auditoría por tarea
+
+- Estado: propuesto
+- Flag: delegation.audit.enabled (requiere F-001 y F-006)
+- Motivación: el runner es el único componente que ve cada docker exec con su comando exacto, código de salida y duración; los logs de sesión de Hermes registran la conversación, no la ejecución
+- Origen: propio (inspirado en ARTEX, AGPL-3.0, sin código reutilizado)
+- Ficheros de upstream modificados: ninguno previsto
+- Ficheros nuevos: por determinar
+- Tests: por determinar
+- Evals afectados: Auditoría (por definir en DOckerAI)
+- Riesgo de conflicto con upstream: bajo
+- Notas de sincronización: —

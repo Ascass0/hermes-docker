@@ -20,6 +20,11 @@ Cambiar **solo** lo que no puede resolverse con plugins, skills o configuración
 | F-008 | Modelo por tipo de subagente | [F-008](docs/specs/F-008-modelo-por-tipo-de-subagente.md) |
 | F-009 | Imagen slim | [F-009](docs/specs/F-009-imagen-slim.md) |
 | F-010 | Entornos de ejecución configurables: engine, runtime OCI y nivel de aislamiento por contrato | [F-010](docs/specs/F-010-entornos-de-ejecucion-configurables.md) |
+| F-011 | Red con egreso controlado: scope aplicado en L3/L4 y grabación L7 (borrador) | [F-011](docs/specs/F-011-red-con-egreso-controlado.md) |
+| F-012 | Política de aprobación por tool en el contrato; fricción y auditoría, no frontera de seguridad (borrador) | [F-012](docs/specs/F-012-politica-de-aprobacion.md) |
+| F-013 | Engagements: espacio de nombres, pausa y parada de emergencia (borrador) | [F-013](docs/specs/F-013-engagements.md) |
+| F-014 | Argumentos MCP fijados por el runner, condicional (borrador) | [F-014](docs/specs/F-014-argumentos-mcp-fijados.md) |
+| F-015 | Registro de auditoría por tarea con hash encadenado (borrador) | [F-015](docs/specs/F-015-registro-de-auditoria.md) |
 
 Cada cambio va detrás de un flag de configuración y tiene tests que lo verifican.
 
@@ -36,6 +41,8 @@ Cada cambio va detrás de un flag de configuración y tiene tests que lo verific
 | [07 · Purga](docs/07-purga.md) | Estrategia de eliminación de código |
 | [08 · Licencias y marcas](docs/08-licencias-y-marcas.md) | Obligaciones legales |
 | [09 · Mecanismos de la comunidad](docs/09-mecanismos-de-la-comunidad.md) | Criterio para integrar mejoras de la comunidad |
+| [10 · Uso mixto con ciberseguridad](docs/10-uso-mixto-ciberseguridad.md) | Control para pentesting y auditoría autorizados: F-011 a F-015 |
+| [Mecanismos evaluados](COMMUNITY_MECHANISMS.md) | Decisión sobre cada mecanismo de la comunidad |
 | [Informe de validación](docs/validation-report.md) | Entregable de la validación inicial: línea base, localización en el código y decisión |
 | [Mapa de rutas](upstream-paths.yaml) | Clasificación de las rutas de upstream (primer borrador) |
 

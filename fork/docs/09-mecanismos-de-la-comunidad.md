@@ -14,7 +14,7 @@ Para cada mecanismo, en este orden:
 
 ## Registro
 
-Cada mecanismo evaluado, se integre o no, se anota en `COMMUNITY_MECHANISMS.md`:
+Cada mecanismo evaluado, se integre o no, se anota en [`fork/COMMUNITY_MECHANISMS.md`](../COMMUNITY_MECHANISMS.md):
 
 ```markdown
 | Mecanismo | Origen | Licencia | Decisión | Destino | Motivo |
