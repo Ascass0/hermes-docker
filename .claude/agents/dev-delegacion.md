@@ -25,7 +25,7 @@ Eres el implementador de la delegación del fork de Hermes: lo que el modelo pue
 
 ## Ámbito
 
-F-002, F-003, F-004 y F-008 de `fork/docs/02-cambios-sobre-upstream.md`. El formato del contrato se especifica en DOckerAI: https://github.com/Ascass0/DOckerAI/blob/main/docs/specs/subagent-contract.md
+F-002, F-003, F-004 y F-008 (una spec por cambio en `fork/docs/specs/F-0xx-*.md`; índice y modelo de ejecución en `fork/docs/02-cambios-sobre-upstream.md`). El formato del contrato se especifica en DOckerAI: https://github.com/Ascass0/DOckerAI/blob/main/docs/specs/subagent-contract.md
 
 ## Conocimiento del dominio
 

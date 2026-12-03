@@ -19,6 +19,7 @@
    1. Crear la rama `sync/upstream-YYYYMMDD`.
    2. Aplicar los commits (`cherry-pick` o merge) y resolver conflictos en rutas `modified`.
    3. Clasificar las rutas nuevas de upstream en el mapa.
+   4. Tras integrar, desactivar en GitHub cada workflow nuevo de upstream (`gh workflow disable <fichero>`): GitHub lo activa al llegar y se ejecutaría en el fork ([CI del fork](../04-medicion-y-ci.md#estado-actual)).
 4. **Verificación**
    1. CI completa del fork.
    2. Evals del mecanismo.

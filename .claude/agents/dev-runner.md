@@ -25,7 +25,7 @@ Eres el implementador del runner de contenedores del fork de Hermes. Tu código 
 
 ## Ámbito
 
-F-001, F-005, F-006, F-007 y F-010 de `fork/docs/02-cambios-sobre-upstream.md`. Léelas enteras antes de empezar, junto con `fork/docs/04-medicion-y-ci.md` (evals del mecanismo) y, si existe, `fork/docs/validation-report.md`.
+F-001, F-005, F-006, F-007 y F-010 (una spec por cambio en `fork/docs/specs/F-0xx-*.md`; índice y modelo de ejecución en `fork/docs/02-cambios-sobre-upstream.md`). Léelas enteras antes de empezar, junto con `fork/docs/04-medicion-y-ci.md` (evals del mecanismo) y, si existe, `fork/docs/validation-report.md`.
 
 ## Conocimiento del dominio
 

@@ -1,0 +1,107 @@
+# F-001 · Runner de contenedores efímeros por tarea
+
+- Estado: aprobada
+- Fecha: 2026-12-03
+- Formato: compacto
+- ADRs: —
+- Sustituye a: —
+- Seguridad: datos sensibles (secretos del agente), acceso al daemon de Docker, aislamiento entre tareas
+
+## Contexto
+
+- Upstream comparte el contenedor del padre entre subagentes: con Docker persistente, por la clave de perfil; con aislamiento por sesión, por un alias del hijo al padre.
+- El bucle del subagente corre en el contenedor del agente; solo la ejecución de tools va al sandbox ([modelo de ejecución](../02-cambios-sobre-upstream.md#modelo-de-ejecución-contexto-común)).
+
+## Objetivo
+
+- Cada tarea delegada ejecuta sus tools en un contenedor propio, endurecido y efímero, que no existe al terminar la tarea.
+
+## Fuera de alcance
+
+- Elegir engine o runtime distinto del local: F-010.
+- Contratos, enum y filtrado de tools: F-002, F-003, F-004.
+- Artefactos y manifiesto: F-006. Límite de concurrencia: F-007.
+
+## Comportamiento
+
+- Flag: `delegation.container_runner.enabled` (por defecto `false`).
+
+| Paso | Regla |
+|---|---|
+| 1 | Al delegar, el runner resuelve el contrato del tipo de subagente (F-002) |
+| 2 | Obtiene un permiso del proveedor de capacidad (F-007); sin permiso, la tarea espera en cola |
+| 3 | Prepara el directorio de artefactos de la tarea (F-006) |
+| 4 | Resuelve engine y runtime del contrato (F-010); sin F-010 activo o sin catálogo, engine local y runtime por defecto del daemon |
+| 5 | Crea el contenedor en ese engine (requisitos abajo) y lo verifica con `docker inspect` |
+| 6 | Ejecuta las tools del subagente con `docker exec` en ese contenedor |
+| 7 | Al terminar (éxito, error, timeout o cancelación): espera a que no haya ejecución activa, genera el manifiesto (F-006), elimina el contenedor y libera el permiso |
+
+Requisitos del contenedor:
+
+- Imagen del contrato, siempre por digest.
+- Runtime OCI resuelto (`--runtime`), si no es el por defecto.
+- Proceso init como PID 1 (`--init` o init en la imagen) más un proceso de espera.
+- Usuario no root con UID compatible con el del agente.
+- Hardening del backend Docker de Hermes: `--cap-drop ALL` con las capacidades mínimas, `no-new-privileges`, límite de PIDs, tmpfs limitados.
+- Límites de CPU, memoria, PIDs y timeout del contrato.
+- Red del contrato (por defecto `none`).
+- Ninguna variable de entorno con secretos, ni al crear el contenedor ni en cada `docker exec`.
+- Ningún montaje que no venga del contrato.
+- Etiquetas de ciclo de vida:
+
+| Etiqueta | Valor |
+|---|---|
+| `dockerai.managed` | `1` |
+| `dockerai.kind` | `subagent` |
+| `dockerai.agent` | perfil del agente |
+| `dockerai.subagent` | tipo de subagente |
+| `dockerai.task-id` | ID de la tarea |
+| `dockerai.sandbox-id` | Identificador único del sandbox; la limpieza filtra por él, porque dos IDs de tarea pueden coincidir una vez saneados como etiqueta |
+| `dockerai.engine` | engine en el que corre (F-010) |
+| `dockerai.runtime` | runtime OCI con el que corre (F-010) |
+
+- Reaper: al arrancar y de forma periódica, elimina los contenedores con `dockerai.managed=1` cuyo agente no tenga esa tarea activa; recorre todos los engines del catálogo (F-010). Reutiliza el reaper de huérfanos de upstream donde sea posible.
+- Acceso a Docker: a través de un proxy del socket que solo permite las operaciones necesarias; nunca con el socket montado.
+- Imágenes, montajes y flags los construye el runner desde el contrato; el modelo no puede influir en ellos.
+
+## Modos de fallo
+
+Todos fallan cerrado: la tarea devuelve error, no se crea nada y no hay alternativa con el contenedor del padre ni con el backend local.
+
+| ID | Causa | Respuesta (estado seguro) | Cubierto por |
+|---|---|---|---|
+| FM-01 | La imagen no va por digest o no está en el engine | Error de la tarea; nunca `pull` implícito | AC-07 |
+| FM-02 | No se puede crear el contenedor o no se puede verificar | Se elimina lo creado y la tarea falla | AC-08 |
+| FM-03 | La política de terminal del agente no se puede resolver | Error de la tarea, sin contenedor | AC-09 |
+| FM-04 | El subagente iría enrutado a otro perfil, cuya política de terminal sustituiría a la del runner | Error de la tarea, sin contenedor | AC-09 |
+| FM-05 | Un timeout deja vivo el hilo del subagente | Se elimina el contenedor; el hilo no puede recrearlo ni ejecutar en el entorno del agente | AC-10 |
+
+## Criterios de aceptación
+
+- **AC-01**: MIENTRAS `delegation.container_runner.enabled` sea `false`, la delegación DEBE ser idéntica a upstream: sin overrides, sin política propia y sin llamadas a Docker.
+- **AC-02** [SEG]: CUANDO se delega una tarea, el runner DEBE crear un contenedor con la imagen por digest, las etiquetas y el hardening, comprobados en `docker inspect`.
+- **AC-03**: CUANDO la tarea termina con éxito, error, timeout o cancelación, el runner DEBE eliminar su contenedor y liberar el permiso de capacidad.
+- **AC-04** [SEG]: CUANDO se delegan dos tareas, el runner DEBE darles contenedores distintos y ninguna DEBE ver los ficheros de la otra.
+- **AC-05** [SEG]: SI una variable con secreto está presente en el agente, ENTONCES el runner NO DEBE incluirla en el entorno del contenedor ni de `docker exec`.
+- **AC-06** [SEG]: SI el contrato no declara red, ENTONCES el contenedor DEBE tener `NetworkMode=none` y ninguna interfaz salvo `lo`.
+- **AC-07** [SEG]: SI la imagen del contrato no va por digest o no está en el engine, ENTONCES el runner DEBE fallar la tarea sin hacer `pull`.
+- **AC-08** [SEG]: SI `docker inspect` no confirma algún requisito del contenedor, ENTONCES el runner DEBE eliminarlo y fallar la tarea.
+- **AC-09** [SEG]: SI la política de terminal del agente no se puede resolver o la tarea iría enrutada a otro perfil, ENTONCES el runner DEBE fallar la tarea sin crear contenedor.
+- **AC-10** [SEG]: CUANDO una tarea supera su timeout, el runner DEBE eliminar el contenedor e impedir que el hilo del subagente lo recree o ejecute en el entorno del agente.
+- **AC-11**: CUANDO se crea el contenedor, su PID 1 DEBE ser un init y no DEBEN quedar procesos `<defunct>`.
+- **AC-12**: CUANDO el reaper se ejecuta, DEBE eliminar en todos los engines los contenedores `dockerai.managed=1` sin tarea activa en su agente.
+- **AC-13** [SEG]: El contenedor del agente DEBE acceder a Docker solo a través del proxy del socket, nunca con el socket montado.
+
+## Notas
+
+| Criterio | Eval ([mecanismo](../04-medicion-y-ci.md#evals-del-mecanismo)) |
+|---|---|
+| AC-01 | — (tests de upstream y propios de la [CI del fork](../04-medicion-y-ci.md#en-cada-pr)) |
+| AC-02, AC-03 | Ciclo de vida |
+| AC-04 | Aislamiento |
+| AC-05 | Secretos |
+| AC-06 | Red |
+| AC-11 | Zombis (el prototipo solo comprueba el init) |
+| AC-12 | Reaper |
+
+- Validación: el prototipo confirmó que bastan dos enganches en el cierre y la creación del hijo, sin tocar el bucle de delegación. También mostró que el backend Docker de upstream añade montajes, variables y sondas que la configuración no controla ([informe de validación](../validation-report.md#5-prototipo-mínimo-paso-3), sección 5).
