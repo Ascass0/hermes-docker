@@ -1,11 +1,11 @@
 <!-- claude-methodology:start -->
 ## Metodología
 
-Este repositorio sigue **claude-methodology**. La configuración está en `.claude/methodology.toml`; los principios se cargan al iniciar cada sesión.
+Repo bajo **claude-methodology**: configuración en `.claude/methodology.toml`; los principios se cargan por fase con `mth principles`.
 
-- Documentación: `fork/docs/` · Specs: `fork/docs/` · ADRs: `fork/docs/<categoría>/`
-- Fragmentos de changelog: `fork/changes/` · Changelog: `fork/CHANGELOG.md`
-- Todo el trabajo parte de una spec y pasa por las skills `mth-*`. Nunca se reescribe historia compartida.
+- Docs: `fork/docs/` · Specs: `fork/docs/specs/` · ADRs: `fork/docs/<categoría>/`
+- Fragmentos: `fork/changes/` · Changelog: `fork/CHANGELOG.md`
+- Todo trabajo parte de una spec y pasa por las skills `mth-*`. Nunca se reescribe historia compartida.
 <!-- claude-methodology:end -->
 
 ## Precedencia frente a las instrucciones de upstream y del fork

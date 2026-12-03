@@ -1,6 +1,7 @@
 # claude-methodology · regenerado por `mth reconfigure` (ver el ADR de reestructuración).
 version = 1
 remote = 'origin'
+forge = 'github'
 
 [commands]
 test = ''
@@ -74,6 +75,7 @@ revisor-adr = [
 ]
 
 [roles]
+planner = ''
 coder = ''
 documenter = 'documentador'
 verifier = 'verificador'
@@ -82,6 +84,7 @@ verifier = 'verificador'
 required = true
 
 [trace]
+legacy_base = ''
 links = true
 acceptance = true
 spec_kind = 'F'
@@ -93,8 +96,35 @@ exclude = []
 mode = 'block'
 hook = 'on'
 ci = 'on'
+baseline = '.gitleaks-baseline.json'
 
 [release]
 github_release = true
 sign_tags = false
 tag_prefix = 'fork-v'
+
+[plans]
+required_for = ['feat', 'fix', 'hotfix']
+
+[models]
+ladder = ['haiku', 'sonnet', 'opus']
+task = 'sonnet'
+review = 'sonnet'
+documenter = 'sonnet'
+
+[limits]
+max_file_lines = 1000
+exclude = ['**/*.lock', '**/package-lock.json', '**/migrations/**', '**/generated/**']
+
+[audit]
+targets = []
+
+[hooks]
+commit_msg = 'own'
+pre_commit = 'own'
+
+[autonomy]
+level = 'full'
+
+[language]
+docs = 'es'
