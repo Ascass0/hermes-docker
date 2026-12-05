@@ -2,7 +2,7 @@
 # Gate de tests del fork (commands.test): subconjunto acotado de upstream más tests/fork.
 # La suite completa de upstream tarda cerca de una hora; este subconjunto cubre delegación,
 # backend Docker de terminal, toolsets y MCP con dobles (sin contenedores reales).
-# Los evals con Docker real (tests/fork/evals) se omiten salvo con FORK_EVALS=1.
+# Los evals con Docker real (tests/fork/evals) se omiten aquí: se lanzan con fork/scripts/fork_evals.sh.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
