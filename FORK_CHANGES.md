@@ -8,16 +8,20 @@ Formato de cada entrada: ver fork/docs/05-registro-de-divergencias.md
 
 ## F-001 · Runner de contenedores efímeros por tarea
 
-- Estado: propuesto
-- Flag: delegation.container_runner.enabled
+- Estado: en desarrollo (AC-13, proxy del socket, queda fuera de esta entrega)
+- Flag: delegation.container_runner.enabled (desactivado por defecto)
 - Motivación: upstream comparte el contenedor del padre entre subagentes y solo permite sobreescribir imagen y cwd por tarea; red, etiquetas, runtime y destrucción por tarea no son configurables, así que hace falta código en el bucle de creación y cierre del hijo (con enganches mínimos, ver informe de validación)
 - Origen: propio
-- Ficheros de upstream modificados: previstos: `tools/delegate_tool_child_run.py`; registro del flag en `hermes_cli/config_defaults.py` o `hermes_cli/config_runtime_keys.py`; con la alternativa A, `tools/terminal_tool_backends.py`
-- Ficheros nuevos: previsto: paquete `tools/container_runner/` (nombres de módulo por determinar)
-- Tests: por determinar
+- Ficheros de upstream modificados:
+  - `tools/delegate_tool_child_run.py` (+4 líneas): un enganche en `_ChildRun.seed_workspace` (`bind_child_sandbox`) y otro en `_ChildRun.cleanup` (`release_child_sandbox`); inertes con el flag desactivado
+  - `hermes_cli/config_runtime_keys.py` (+1 línea): la clave `delegation.container_runner` en `CORE_RUNTIME_KEYS`
+- Ficheros nuevos:
+  - paquete `tools/container_runner/` (config, contract, capacity, labels, docker_args, docker_cli, registry, verify, lifecycle, sandbox, policy, hooks, reaper); el backend es propio, derivado de `BaseEnvironment`, y se registra como proveedor de terminal por la interfaz pública de plugins de upstream (`TerminalEnvironmentProvider`); no se modifica ningún `terminal_tool*.py`
+  - `fork/scripts/fork_tests.sh` (gate de tests)
+- Tests: `tests/fork/container_runner/`; evals con Docker real en `tests/fork/evals/` (solo con `fork/scripts/fork_evals.sh`)
 - Evals afectados: Ciclo de vida, Aislamiento, Secretos, Red, Reaper, Zombis, Entorno por defecto
-- Riesgo de conflicto con upstream: por evaluar en la fase 5
-- Notas de sincronización: —
+- Riesgo de conflicto con upstream: bajo (5 líneas en dos ficheros); el acoplamiento está en la interfaz de `BaseEnvironment`, que vigila un test de contrato
+- Notas de sincronización: en cada sync, revisar que `_ChildRun.seed_workspace` y `_ChildRun.cleanup` conservan los dos enganches y su orden (el de liberación va antes de parar el heartbeat); que `BaseEnvironment` no cambia firmas ni abstractos (el test de contrato fallará si cambian); que `TerminalEnvironmentProvider` mantiene su interfaz; y que `CORE_RUNTIME_KEYS` conserva la clave
 
 ## F-002 · Registro de contratos de subagente
 

@@ -116,6 +116,12 @@ documenter = 'sonnet'
 max_file_lines = 1000
 exclude = ['**/*.lock', '**/package-lock.json', '**/migrations/**', '**/generated/**']
 
+[[limits.exceptions]]
+path = 'tools/delegate_tool_child_run.py'
+max_lines = 1177
+reason = 'Upstream file already above the limit (1173 lines); F-001 adds only its two inert hooks (4 lines) and keeps the logic in tools/container_runner/hooks.py.'
+refs = 'F-001'
+
 [audit]
 targets = []
 
