@@ -1,4 +1,4 @@
-"""``docker run`` argument vector for the task sandbox (F-001, ADR-004 section 3).
+"""``docker run`` argument vector for the task sandbox (F-001, ADR-004 decision 3).
 
 Built as a list from the validated contract only; nothing from the model or the task
 reaches it. ``check_run_args`` re-validates a vector before the container is created.
@@ -79,7 +79,7 @@ def check_run_args(args: list[str]) -> None:
     if index >= len(args):
         raise RunArgsError("image is missing")
     image, command = args[index], args[index + 1:]
-    if not DIGEST_RE.match(image):
+    if not DIGEST_RE.fullmatch(image):
         raise RunArgsError("image must be pinned as <name>@sha256:<64 hex>")
     if command != WAIT_COMMAND:
         raise RunArgsError("the command must be the wait command")

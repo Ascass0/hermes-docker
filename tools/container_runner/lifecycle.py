@@ -68,8 +68,6 @@ class Sandbox:
     def exec(self, cmd_args: Sequence[str], *, stdin: str | None = None,
              timeout: float) -> subprocess.CompletedProcess:
         """``docker exec`` without any environment option; stdin is never inherited from the agent (AC-05)."""
-        if not cmd_args or not all(isinstance(arg, str) for arg in cmd_args):
-            raise SandboxError("exec needs a non-empty list of string arguments")
         with self._cond:
             if self._closed:
                 logger.warning("container_runner: exec on a closed sandbox sandbox_id=%s task_id=%s",

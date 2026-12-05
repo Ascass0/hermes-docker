@@ -88,3 +88,12 @@ def test_invalid_limits_fail_with_a_clear_error(monkeypatch, key, value):
 def test_valid_memory_formats_are_accepted(monkeypatch, memory):
     _patch_section(monkeypatch, {"container_runner": {"image": DIGEST, "memory": memory}})
     assert contract_from_config(load_runner_config()).memory == memory
+
+
+# verifies: F-001/AC-07
+@pytest.mark.parametrize("value", ["true", 1, "yes"])
+def test_a_non_boolean_flag_fails_loudly_instead_of_disabling_silently(monkeypatch, value):
+    from tools.container_runner.config import ConfigError
+    _patch_section(monkeypatch, {"container_runner": {"enabled": value}})
+    with pytest.raises(ConfigError, match="enabled must be true or false"):
+        is_enabled()

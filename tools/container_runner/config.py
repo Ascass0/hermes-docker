@@ -14,6 +14,10 @@ DEFAULTS: dict[str, Any] = {
 }
 
 
+class ConfigError(ValueError):
+    """``delegation.container_runner`` holds a value the runner cannot honour (fail closed)."""
+
+
 def load_runner_config() -> dict[str, Any]:
     """Runner settings with defaults applied; same config source as the delegation tool."""
     from tools.delegate_tool_config import _load_config
@@ -24,4 +28,8 @@ def load_runner_config() -> dict[str, Any]:
 
 
 def is_enabled() -> bool:
-    return load_runner_config()["enabled"] is True
+    """The flag; a non-boolean value is an error, never a silent fallback to no isolation."""
+    enabled = load_runner_config()["enabled"]
+    if not isinstance(enabled, bool):
+        raise ConfigError(f"delegation.container_runner.enabled must be true or false, got {enabled!r}")
+    return enabled

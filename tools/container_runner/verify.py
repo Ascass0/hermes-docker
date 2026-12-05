@@ -1,15 +1,14 @@
-"""Checks the real container against the contract with ``docker inspect`` (F-001 AC-02, AC-08; ADR-004 section 3).
+"""Checks the real container against the contract with ``docker inspect`` (F-001 AC-02, AC-08; ADR-004 decision 3).
 
 Defense in depth behind ``check_run_args``: every discrepancy is collected and the caller fails closed.
 """
 
 from __future__ import annotations
 
-import re
 from decimal import Decimal, InvalidOperation
 from typing import Any, Mapping, Sequence
 
-from tools.container_runner.contract import Contract
+from tools.container_runner.contract import MEMORY_RE, Contract
 from tools.container_runner.docker_args import NAME_PREFIX, WORKDIR
 from tools.container_runner.labels import PREFIX
 
@@ -17,7 +16,6 @@ TMPFS_TARGETS = frozenset({"/tmp", WORKDIR})
 DOCKER_SOCKET = "docker.sock"
 _NO_NEW_PRIVILEGES = {"no-new-privileges", "no-new-privileges:true"}
 _SHARED_NAMESPACES = ("PidMode", "IpcMode", "UTSMode", "UsernsMode")
-_MEMORY_RE = re.compile(r"^([0-9]+(?:\.[0-9]+)?)([bkmgtp])?b?$", re.IGNORECASE)
 _MEMORY_UNITS = {"b": 1, "k": 1024, "m": 1024 ** 2, "g": 1024 ** 3, "t": 1024 ** 4, "p": 1024 ** 5}
 
 
@@ -31,7 +29,7 @@ class VerificationError(RuntimeError):
 
 def memory_bytes(value: str) -> int:
     """Docker's ``--memory`` units (binary multiples); raises ``ValueError`` if unparseable."""
-    match = _MEMORY_RE.match(str(value).strip())
+    match = MEMORY_RE.fullmatch(str(value).strip())
     if not match:
         raise ValueError(f"unparseable memory value: {value!r}")
     unit = (match[2] or "b").lower()

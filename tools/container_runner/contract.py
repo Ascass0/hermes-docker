@@ -6,8 +6,8 @@ import re
 from dataclasses import dataclass
 from typing import Any, Mapping
 
-DIGEST_RE = re.compile(r"^\S+@sha256:[0-9a-f]{64}$")
-_MEMORY_RE = re.compile(r"^\d+(\.\d+)?[bkmgtp]?b?$", re.IGNORECASE)
+DIGEST_RE = re.compile(r"\S+@sha256:[0-9a-f]{64}")
+MEMORY_RE = re.compile(r"([0-9]+(?:\.[0-9]+)?)([bkmgtp])?b?", re.IGNORECASE)
 
 
 class ContractError(ValueError):
@@ -31,12 +31,12 @@ def contract_from_config(cfg: Mapping[str, Any]) -> Contract:
     image = cfg.get("image")
     if not isinstance(image, str) or not image:
         raise ContractError("delegation.container_runner.image is required")
-    if not DIGEST_RE.match(image):
+    if not DIGEST_RE.fullmatch(image):
         raise ContractError("delegation.container_runner.image must be pinned as <name>@sha256:<64 hex>")
     cpus, memory = cfg["cpus"], cfg["memory"]
     if isinstance(cpus, bool) or not isinstance(cpus, (int, float)) or not cpus > 0:
         raise ContractError("delegation.container_runner.cpus must be a number greater than 0")
-    if not isinstance(memory, str) or not _MEMORY_RE.match(memory):
+    if not isinstance(memory, str) or not MEMORY_RE.fullmatch(memory):
         raise ContractError("delegation.container_runner.memory must look like 512m or 1g")
     for key in ("pids_limit", "timeout_seconds"):
         value = cfg[key]

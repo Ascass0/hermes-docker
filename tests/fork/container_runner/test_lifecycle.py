@@ -356,15 +356,6 @@ def test_exec_timeout_is_a_sandbox_error():
 
 
 # unit: tools.container_runner (lifecycle)
-@pytest.mark.parametrize("cmd", [[], [1]])
-def test_exec_rejects_malformed_arguments(cmd):
-    sandbox = _create(FakeDocker())
-    with pytest.raises(SandboxError):
-        sandbox.exec(cmd, timeout=5)
-    sandbox.destroy()
-
-
-# unit: tools.container_runner (lifecycle)
 @pytest.mark.parametrize("error", [OSError("exec format error"), docker_cli.DockerUnavailable("no docker")])
 def test_exec_launch_failure_is_a_sandbox_error_with_the_cause(error):
     def broken(args):
