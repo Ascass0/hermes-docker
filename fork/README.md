@@ -2,6 +2,8 @@
 
 Fork de [NousResearch/hermes-agent](https://github.com/NousResearch/hermes-agent) adaptado para ejecutar subagentes en contenedores Docker efímeros definidos por contrato. Es la base de ejecución de [DOckerAI](https://github.com/Ascass0/DOckerAI/blob/main/README.md).
 
+> Proyecto independiente: no es oficial ni está afiliado a Nous Research. «Hermes» y «Nous Research» son marcas de sus titulares. El código de Hermes es MIT; ver [08](docs/08-licencias-y-marcas.md).
+
 ## Objetivo
 
 Cambiar **solo** lo que no puede resolverse con plugins, skills o configuración: la forma en que Hermes delega trabajo en subagentes. Todo lo demás (Agent Manager, contexto, memoria, Kanban, formato de resultado) se mantiene y se sincroniza con upstream.
