@@ -129,3 +129,8 @@ Todos fallan cerrado: la tarea devuelve error, no se crea nada y no hay alternat
 - Capacidad: `CapacityProvider.acquire(agent, engine, weight)` y `release(permiso)`; la implementación de F-001 concede siempre. La cola de «la tarea espera» (pasos 2 y 7) la aporta F-007, no esta entrega.
 - Reaper propio (el de upstream filtra por `hermes-agent=1` y `status=exited`, no sirve): solo toca contenedores `dockerai.managed=1` con su `dockerai.agent` cuyo `dockerai.sandbox-id` no está en el registro de tareas activas del proceso y con más de 60 s de vida. Supone un proceso por perfil de agente.
 - Un test de contrato de `BaseEnvironment` en `tests/fork/` avisa si una sincronización cambia la interfaz que usa el backend.
+- El reaper arranca con el primer sandbox del proceso, no al iniciar el proceso (eso exigiría otro enganche en upstream): los huérfanos de un fallo previo permanecen hasta ese momento.
+- Al vencer el timeout de un `exec` se mata el cliente `docker exec`, pero el proceso sigue vivo en el contenedor hasta `destroy`; lo acotan los límites de PIDs, CPU y memoria.
+- La salida de `docker exec` tiene tope (8 MiB) y se marca como truncada si lo supera.
+- Si el proceso termina a mitad de una delegación, el contenedor sobrevive hasta que el reaper del siguiente proceso lo elimine.
+- Dentro del sandbox se omiten las aprobaciones de comandos peligrosos, como en el backend Docker de upstream: la frontera es el aislamiento del contenedor.

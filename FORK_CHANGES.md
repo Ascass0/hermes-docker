@@ -17,10 +17,10 @@ Formato de cada entrada: ver fork/docs/05-registro-de-divergencias.md
   - `hermes_cli/config_runtime_keys.py` (+1 línea): la clave `delegation.container_runner` en `CORE_RUNTIME_KEYS`
 - Ficheros nuevos:
   - paquete `tools/container_runner/` (config, contract, capacity, labels, docker_args, docker_cli, registry, verify, lifecycle, sandbox, policy, hooks, reaper); el backend es propio, derivado de `BaseEnvironment`, y se registra como proveedor de terminal por la interfaz pública de plugins de upstream (`TerminalEnvironmentProvider`); no se modifica ningún `terminal_tool*.py`
-  - `fork/scripts/fork_tests.sh` (gate de tests)
+  - `fork/scripts/fork_evals.sh` (lanzador de los evals con Docker real); el gate `fork/scripts/fork_tests.sh` ya existía y solo se ajusta
 - Tests: `tests/fork/container_runner/`; evals con Docker real en `tests/fork/evals/` (solo con `fork/scripts/fork_evals.sh`)
 - Evals afectados: Ciclo de vida, Aislamiento, Secretos, Red, Reaper, Zombis, Entorno por defecto
-- Riesgo de conflicto con upstream: bajo (5 líneas en dos ficheros); el acoplamiento está en la interfaz de `BaseEnvironment`, que vigila un test de contrato
+- Riesgo de conflicto con upstream: medio-alto en `tools/delegate_tool_child_run.py` (solo 4 líneas, pero es un fichero muy activo: 38 commits en tres meses, el último en `_ChildRun`) y bajo en `hermes_cli/config_runtime_keys.py` (1 línea en un diccionario); el acoplamiento está en la interfaz de `BaseEnvironment`, que vigila un test de contrato
 - Notas de sincronización: en cada sync, revisar que `_ChildRun.seed_workspace` y `_ChildRun.cleanup` conservan los dos enganches y su orden (el de liberación va antes de parar el heartbeat); que `BaseEnvironment` no cambia firmas ni abstractos (el test de contrato fallará si cambian); que `TerminalEnvironmentProvider` mantiene su interfaz; y que `CORE_RUNTIME_KEYS` conserva la clave
 
 ## F-002 · Registro de contratos de subagente
