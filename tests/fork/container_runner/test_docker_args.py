@@ -62,6 +62,7 @@ def test_check_rejects_image_without_digest():
         da.check_run_args(args)
 
 
+# unit: tools.container_runner (docker_args)
 def test_check_rejects_missing_pull_never():
     args = _args()
     args.remove("--pull=never")
@@ -69,12 +70,14 @@ def test_check_rejects_missing_pull_never():
         da.check_run_args(args)
 
 
+# unit: tools.container_runner (docker_args)
 @pytest.mark.parametrize("uid,gid", [(0, 1000), (1000, 0)])
 def test_root_is_rejected(uid, gid):
     with pytest.raises(da.RunArgsError):
         _args(uid=uid, gid=gid)
 
 
+# unit: tools.container_runner (docker_args)
 @pytest.mark.parametrize("extra", [
     ["-e", "A=1"], ["--env=A=1"], ["--env-file=/x"], ["-v", "/a:/b"], ["--volume=/a:/b"],
     ["--mount=type=bind,src=/a,dst=/b"], ["--privileged"], ["--cap-add=NET_ADMIN"],
@@ -90,10 +93,12 @@ def test_check_rejects_forbidden_arguments(extra):
         da.check_run_args(args)
 
 
+# unit: tools.container_runner (docker_args)
 @pytest.mark.parametrize("drop", [
     "--init", "--read-only", "--cap-drop=ALL", "--security-opt=no-new-privileges",
     "--pids-limit=256", "--workdir=/work",
 ])
+# unit: tools.container_runner (docker_args)
 def test_check_rejects_missing_hardening(drop):
     args = _args()
     args.remove(drop)
@@ -101,6 +106,7 @@ def test_check_rejects_missing_hardening(drop):
         da.check_run_args(args)
 
 
+# unit: tools.container_runner (docker_args)
 def test_check_rejects_tmpfs_without_limit_and_missing_label():
     args = _args()
     unlimited = [a.split(",size=")[0] if a.startswith("--tmpfs=/tmp") else a for a in args]
@@ -111,6 +117,7 @@ def test_check_rejects_tmpfs_without_limit_and_missing_label():
         da.check_run_args(no_label)
 
 
+# unit: tools.container_runner (docker_args)
 def test_distinct_sandbox_ids_give_distinct_names_and_labels():
     one, two = _args(task_id="a/b", sandbox_id="1" * 32), _args(task_id="a:b", sandbox_id="2" * 32)
     assert one != two
@@ -119,6 +126,7 @@ def test_distinct_sandbox_ids_give_distinct_names_and_labels():
     assert f"--label={lb.SANDBOX_ID}={'1' * 32}" in one
 
 
+# unit: tools.container_runner (docker_args)
 def test_runtime_flag_only_when_not_default():
     assert not any(a.startswith("--runtime") for a in _args())
     args = _args(Contract(DIGEST, 1, "1g", 256, 600, runtime="runsc"))

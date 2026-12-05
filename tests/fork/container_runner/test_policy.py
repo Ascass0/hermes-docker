@@ -66,12 +66,14 @@ def _environment():
     return pol.TaskEnvironment(sandbox, timeout=30), sandbox, docker
 
 
+# unit: tools.container_runner (policy)
 def test_child_policy_forces_the_sandbox_backend_and_inherits_only_the_timeout(no_overrides, scope):
     scope({"TERMINAL_ENV": "local", "TERMINAL_TIMEOUT": "42", "TERMINAL_DOCKER_VOLUMES": '["/:/host"]'})
     built = pol.build_child_policy(_child())
     assert dict(built) == {"TERMINAL_ENV": pol.BACKEND_NAME, "TERMINAL_CWD": WORKDIR, "TERMINAL_TIMEOUT": "42"}
 
 
+# unit: tools.container_runner (policy)
 def test_child_policy_reads_the_process_env_when_no_scope_is_bound(no_overrides, monkeypatch):
     monkeypatch.setenv("TERMINAL_TIMEOUT", "7")
     assert pol.build_child_policy(_child())["TERMINAL_TIMEOUT"] == "7"
@@ -99,6 +101,7 @@ def test_profile_routed_child_fails_closed(no_overrides, tmp_path):
         pol.build_child_policy(_child(home=tmp_path / "profiles" / "other"))
 
 
+# unit: tools.container_runner (policy)
 def test_route_to_the_running_profile_is_not_a_reroute(no_overrides):
     from hermes_constants import get_hermes_home
     assert pol.build_child_policy(_child(home=get_hermes_home()))["TERMINAL_ENV"] == pol.BACKEND_NAME
@@ -140,11 +143,13 @@ def test_closed_policy_poisons_every_read_through_upstream(scope):
             read()
 
 
+# unit: tools.container_runner (policy)
 def test_policy_closed_is_both_a_sandbox_and_a_policy_signal():
     assert issubclass(pol.PolicyClosed, SandboxClosed)
     assert issubclass(pol.PolicyClosed, TerminalPolicyUnavailable)
 
 
+# unit: tools.container_runner (policy)
 def test_provider_hands_back_the_bound_environment_and_records_its_cache_key(scope):
     env, _, docker = _environment()
     child_policy = pol.ChildPolicy({})
@@ -179,6 +184,7 @@ def test_provider_never_creates_without_an_open_bound_policy(scope):
     assert "run" not in docker.verbs()
 
 
+# unit: tools.container_runner (policy)
 def test_terminal_cache_cleanup_does_not_destroy_the_task_sandbox():
     env, sandbox, docker = _environment()
     env.cleanup()

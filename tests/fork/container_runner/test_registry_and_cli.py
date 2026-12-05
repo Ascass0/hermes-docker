@@ -5,6 +5,7 @@ import pytest
 from tools.container_runner import docker_cli, registry
 
 
+# unit: tools.container_runner (registry and docker_cli)
 def test_registry_tracks_active_sandboxes():
     registry.register("a" * 32)
     assert "a" * 32 in registry.active_ids()
@@ -13,6 +14,7 @@ def test_registry_tracks_active_sandboxes():
     assert "a" * 32 not in registry.active_ids()
 
 
+# unit: tools.container_runner (registry and docker_cli)
 def test_docker_cli_env_keeps_only_what_the_cli_needs(monkeypatch):
     monkeypatch.setenv("OPENAI_API_KEY", "not-a-real-secret")
     monkeypatch.setenv("DOCKER_HOST", "unix:///run/docker.sock")
@@ -21,6 +23,7 @@ def test_docker_cli_env_keeps_only_what_the_cli_needs(monkeypatch):
     assert env["DOCKER_HOST"] == "unix:///run/docker.sock"
 
 
+# unit: tools.container_runner (registry and docker_cli)
 def test_run_docker_passes_binary_args_and_minimal_env(monkeypatch):
     monkeypatch.setattr(docker_cli, "find_docker", lambda: "/usr/bin/docker")
     seen = {}
@@ -35,6 +38,7 @@ def test_run_docker_passes_binary_args_and_minimal_env(monkeypatch):
     assert seen["kwargs"]["check"] is False and "OPENAI_API_KEY" not in seen["kwargs"]["env"]
 
 
+# unit: tools.container_runner (registry and docker_cli)
 def test_run_docker_without_cli_fails(monkeypatch):
     monkeypatch.setattr(docker_cli, "find_docker", lambda: None)
     with pytest.raises(docker_cli.DockerUnavailable):

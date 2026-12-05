@@ -155,6 +155,7 @@ def test_flag_off_hooks_are_inert_and_the_entry_matches_upstream(monkeypatch):
 
 # ── Wiring: the child's terminal runs in its own sandbox ─────────────────────
 
+# unit: tools.container_runner (hooks)
 def test_child_terminal_commands_run_in_its_sandbox_and_nowhere_else(enabled):
     child = Child(body=lambda task_id: json.loads(tt.terminal_tool(command="echo from-child", task_id=task_id)))
     entry = _run(child)

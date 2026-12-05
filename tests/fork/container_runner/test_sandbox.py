@@ -51,6 +51,7 @@ def _env(docker=None, capacity=None):
     return ContainerEnvironment(sandbox, timeout=30), sandbox, docker
 
 
+# unit: tools.container_runner (sandbox)
 def test_backend_implements_the_current_base_environment_contract():
     # ADR-004: a sync that changes the BaseEnvironment interface used by the backend must break this test.
     assert BaseEnvironment.__abstractmethods__ == frozenset({"cleanup"})
@@ -79,6 +80,7 @@ def test_init_session_and_commands_run_only_through_docker_exec():
     env.cleanup()
 
 
+# unit: tools.container_runner (sandbox)
 def test_stdout_and_stderr_are_both_returned():
     env, _, _ = _env(Docker(lambda argv, stdin: (3, "out\n", "err\n")))
     result = env.execute("x")

@@ -292,6 +292,7 @@ def test_undigested_image_creates_nothing():
     _assert_rolled_back(docker, capacity, removed=False)
 
 
+# unit: tools.container_runner (lifecycle)
 def test_root_user_creates_nothing():
     docker, capacity = FakeDocker(), FakeCapacity()
     with pytest.raises(SandboxError):
@@ -299,6 +300,7 @@ def test_root_user_creates_nothing():
     _assert_rolled_back(docker, capacity, removed=False)
 
 
+# unit: tools.container_runner (lifecycle)
 def test_capacity_refusal_creates_nothing():
     class Refuse(FakeCapacity):
         def acquire(self, agent, engine, weight=1):
@@ -344,6 +346,7 @@ def test_exec_through_real_cli_wrapper_passes_stdin_and_minimal_env(monkeypatch)
     assert seen["cmd"][:3] == ["/usr/bin/docker", "exec", "-i"]
 
 
+# unit: tools.container_runner (lifecycle)
 def test_exec_timeout_is_a_sandbox_error():
     def slow(args):
         raise subprocess.TimeoutExpired("docker", 5)
@@ -354,6 +357,7 @@ def test_exec_timeout_is_a_sandbox_error():
     sandbox.destroy()
 
 
+# unit: tools.container_runner (lifecycle)
 @pytest.mark.parametrize("cmd", [[], [1]])
 def test_exec_rejects_malformed_arguments(cmd):
     sandbox = _create(FakeDocker())

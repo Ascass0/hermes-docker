@@ -145,12 +145,14 @@ def test_labels_and_variables_of_the_image_itself_are_allowed():
     _verify(doc, image_env=[*IMAGE_ENV, "GPG_KEY=declared-by-the-image"])
 
 
+# unit: tools.container_runner (verify)
 def test_contract_network_is_honoured():
     doc = good_inspect()
     doc["HostConfig"]["NetworkMode"] = "sandbox-net"
     _verify(doc, Contract(DIGEST, 1, "1g", 256, 600, network="sandbox-net"))
 
 
+# unit: tools.container_runner (verify)
 def test_runtime_checked_only_when_not_default():
     doc = good_inspect()
     contract = Contract(DIGEST, 1, "1g", 256, 600, runtime="runsc")
@@ -163,17 +165,21 @@ def test_runtime_checked_only_when_not_default():
                      image_env=IMAGE_ENV)
 
 
+# unit: tools.container_runner (verify)
 def test_unparseable_contract_limits_fail_closed():
     with pytest.raises(VerificationError):
         _verify(good_inspect(), Contract(DIGEST, "lots", "huge", 256, 600))
 
 
+# unit: tools.container_runner (verify)
 @pytest.mark.parametrize("value,expected", [("1g", 1024 ** 3), ("512m", 512 * 1024 ** 2),
                                             ("1.5G", int(1.5 * 1024 ** 3)), ("2gb", 2 * 1024 ** 3),
                                             ("100", 100)])
+# unit: tools.container_runner (verify)
 def test_memory_units(value, expected):
     assert memory_bytes(value) == expected
 
 
+# unit: tools.container_runner (verify)
 def test_nano_cpus():
     assert nano_cpus(1) == 1_000_000_000 and nano_cpus("0.5") == 500_000_000
