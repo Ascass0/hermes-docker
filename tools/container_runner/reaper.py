@@ -10,13 +10,14 @@ from __future__ import annotations
 import json
 import logging
 import re
+import subprocess
 import threading
 import time
 from datetime import datetime
 from typing import Callable
 
 from tools.container_runner import labels, registry
-from tools.container_runner.docker_cli import run_docker
+from tools.container_runner.docker_cli import DockerUnavailable, run_docker
 
 logger = logging.getLogger(__name__)
 
@@ -75,7 +76,11 @@ def reap_orphans(agent: str, *, grace_seconds: float = 60, run: Callable = run_d
             continue
         if age <= grace_seconds:
             continue
-        result = run(["rm", "-f", container_id])
+        try:
+            result = run(["rm", "-f", container_id])
+        except (subprocess.SubprocessError, OSError, DockerUnavailable) as exc:
+            logger.warning("reaper: could not remove %s: %s", container_id[:12], exc)
+            continue
         if result.returncode == 0:
             removed.append(container_id)
             logger.info("reaper: removed orphan %s (sandbox %s)", container_id[:12],

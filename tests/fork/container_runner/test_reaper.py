@@ -5,6 +5,7 @@ import threading
 import pytest
 
 from tools.container_runner import labels, reaper, registry
+from tools.container_runner.docker_cli import DockerUnavailable
 
 NOW = 1_800_000_000.0
 AGENT = "agent-a"
@@ -23,8 +24,9 @@ def _info(cid, sandbox, *, agent=AGENT, managed="1", age=3600):
 
 
 class FakeDocker:
-    def __init__(self, infos, failing_rm=()):
+    def __init__(self, infos, failing_rm=(), raising_rm=None):
         self.infos, self.failing_rm, self.calls = infos, set(failing_rm), []
+        self.raising_rm = raising_rm or {}
 
     def __call__(self, args, **_):
         self.calls.append(list(args))
@@ -32,6 +34,8 @@ class FakeDocker:
             return subprocess.CompletedProcess(args, 0, "\n".join(i["Id"] for i in self.infos), "")
         if args[0] == "inspect":
             return subprocess.CompletedProcess(args, 0, json.dumps(self.infos), "")
+        if args[-1] in self.raising_rm:
+            raise self.raising_rm[args[-1]]
         code = 1 if args[-1] in self.failing_rm else 0
         return subprocess.CompletedProcess(args, code, "", "boom" if code else "")
 
@@ -93,6 +97,19 @@ def test_never_touches_foreign_containers_and_filters_twice():
 # verifies: F-001/AC-12
 def test_failed_rm_does_not_stop_the_rest(caplog):
     fake = FakeDocker([_info("c1", "1" * 32), _info("c2", "2" * 32)], failing_rm={"c1"})
+    with caplog.at_level("WARNING"):
+        assert _reap(fake) == ["c2"]
+    assert fake.removed() == ["c1", "c2"]
+    assert "could not remove" in caplog.text
+
+
+RM_ERRORS = [subprocess.TimeoutExpired("docker", 60), OSError("gone"), DockerUnavailable("no docker")]
+
+
+# verifies: F-001/AC-12
+@pytest.mark.parametrize("error", RM_ERRORS)
+def test_raising_rm_does_not_abort_the_pass(caplog, error):
+    fake = FakeDocker([_info("c1", "1" * 32), _info("c2", "2" * 32)], raising_rm={"c1": error})
     with caplog.at_level("WARNING"):
         assert _reap(fake) == ["c2"]
     assert fake.removed() == ["c1", "c2"]

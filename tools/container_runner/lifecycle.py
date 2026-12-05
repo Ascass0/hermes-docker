@@ -18,7 +18,7 @@ from tools.container_runner import registry
 from tools.container_runner.capacity import CapacityProvider
 from tools.container_runner.contract import Contract
 from tools.container_runner.docker_args import NAME_PREFIX, WORKDIR, build_run_args
-from tools.container_runner.docker_cli import DockerUnavailable, run_docker
+from tools.container_runner.docker_cli import DockerUnavailable, run_bounded, run_docker
 from tools.container_runner.labels import build_labels, new_sandbox_id
 from tools.container_runner.verify import verify_container
 
@@ -26,6 +26,7 @@ logger = logging.getLogger(__name__)
 
 DOCKER_TIMEOUT_SECONDS = 60
 DRAIN_TIMEOUT_SECONDS = 30
+MAX_EXEC_OUTPUT_BYTES = 8 * 1024 * 1024
 _CONTAINER_ID_RE = re.compile(r"^[0-9a-f]{64}$")
 _GONE = "No such container"
 
@@ -72,12 +73,15 @@ class Sandbox:
                 raise SandboxClosed(f"sandbox {self.sandbox_id} is closed")
             self._active += 1
         try:
-            # run_docker leaves stdin to the runner; an explicit input keeps -i off the agent's own stdin.
-            runner = functools.partial(subprocess.run, input=stdin if stdin is not None else "")
+            # An explicit input keeps -i off the agent's own stdin; the output is capped per stream.
+            runner = functools.partial(run_bounded, input=stdin if stdin is not None else "",
+                                       max_bytes=MAX_EXEC_OUTPUT_BYTES)
             return self._run(["exec", "-i", f"--workdir={WORKDIR}", self.container_id, *cmd_args],
                              timeout=timeout, runner=runner)
         except subprocess.TimeoutExpired as exc:
             raise SandboxError(f"exec in sandbox {self.sandbox_id} timed out after {timeout}s") from exc
+        except (OSError, DockerUnavailable) as exc:
+            raise SandboxError(f"exec in sandbox {self.sandbox_id} could not run: {exc}") from exc
         finally:
             with self._cond:
                 self._active -= 1

@@ -1,12 +1,13 @@
 # F-001: sandbox lifecycle with a simulated Docker client (no Docker).
 import json
 import subprocess
+import sys
 import threading
 
 import pytest
 
 from tools.container_runner import Contract, registry
-from tools.container_runner import docker_cli
+from tools.container_runner import docker_cli, lifecycle
 from tools.container_runner import labels as lb
 from tools.container_runner.lifecycle import Sandbox, SandboxClosed, SandboxError, create_sandbox
 from tools.container_runner.verify import memory_bytes, nano_cpus
@@ -326,24 +327,21 @@ def test_no_env_options_in_any_docker_call(monkeypatch):
     assert exec_call[:4] == ["exec", "-i", "--workdir=/work", CONTAINER_ID] and exec_call[4:] == ["env"]
 
 
-def test_exec_through_real_cli_wrapper_passes_stdin_and_minimal_env(monkeypatch):
+def test_exec_through_real_cli_wrapper_passes_stdin_and_minimal_env(monkeypatch, tmp_path):
     # verifies: F-001/AC-05
+    fake = tmp_path / "docker"
+    fake.write_text('#!/bin/sh\necho "$@" > "$OUT.args"\nenv > "$OUT.env"\ncat\n')
+    fake.chmod(0o755)
+    out = tmp_path / "seen"
     monkeypatch.setenv("OPENAI_API_KEY", "not-a-real-secret")
-    monkeypatch.setattr(docker_cli, "find_docker", lambda: "/usr/bin/docker")
-    seen = {}
-
-    def fake_subprocess_run(cmd, **kwargs):
-        seen["cmd"], seen["kwargs"] = cmd, kwargs
-        return subprocess.CompletedProcess(cmd, 0, "", "")
-
-    monkeypatch.setattr(subprocess, "run", fake_subprocess_run)
+    monkeypatch.setenv("OUT", str(out))
+    monkeypatch.setattr(docker_cli, "find_docker", lambda: str(fake))
+    monkeypatch.setattr(docker_cli, "_ENV_KEYS", (*docker_cli._ENV_KEYS, "OUT"))
     sandbox = Sandbox(CONTAINER_ID, "d" * 32, permit=None, capacity=FakeCapacity())
-    sandbox.exec(["cat"], timeout=5)
-    assert seen["kwargs"]["input"] == ""
-    assert "OPENAI_API_KEY" not in seen["kwargs"]["env"]
-    sandbox.exec(["cat"], stdin="payload", timeout=5)
-    assert seen["kwargs"]["input"] == "payload"
-    assert seen["cmd"][:3] == ["/usr/bin/docker", "exec", "-i"]
+    assert sandbox.exec(["cat"], timeout=10).stdout == ""
+    assert sandbox.exec(["cat"], stdin="payload", timeout=10).stdout == "payload"
+    assert (tmp_path / "seen.args").read_text().split()[:3] == ["exec", "-i", "--workdir=/work"]
+    assert "OPENAI_API_KEY" not in (tmp_path / "seen.env").read_text()
 
 
 # unit: tools.container_runner (lifecycle)
@@ -364,3 +362,48 @@ def test_exec_rejects_malformed_arguments(cmd):
     with pytest.raises(SandboxError):
         sandbox.exec(cmd, timeout=5)
     sandbox.destroy()
+
+
+# unit: tools.container_runner (lifecycle)
+@pytest.mark.parametrize("error", [OSError("exec format error"), docker_cli.DockerUnavailable("no docker")])
+def test_exec_launch_failure_is_a_sandbox_error_with_the_cause(error):
+    def broken(args):
+        raise error
+
+    sandbox = _create(FakeDocker(exec_result=broken))
+    with pytest.raises(SandboxError, match=sandbox.sandbox_id) as caught:
+        sandbox.exec(["x"], timeout=5)
+    assert caught.value.__cause__ is error
+    sandbox.destroy()
+
+
+# unit: tools.container_runner (lifecycle)
+def test_exec_uses_the_bounded_output_runner(monkeypatch):
+    monkeypatch.setattr(lifecycle, "MAX_EXEC_OUTPUT_BYTES", 10)
+    seen = {}
+
+    def capture(args, *, timeout, runner=None):
+        seen["runner"] = runner
+        return subprocess.CompletedProcess(args, 0, "", "")
+
+    sandbox = Sandbox(CONTAINER_ID, "d" * 32, permit=None, capacity=FakeCapacity(), run=capture)
+    sandbox.exec(["x"], timeout=5)
+    assert seen["runner"].func is docker_cli.run_bounded and seen["runner"].keywords["max_bytes"] == 10
+
+
+# unit: tools.container_runner (docker_cli)
+@pytest.mark.parametrize("stream", ["stdout", "stderr"])
+def test_bounded_output_is_truncated_with_a_visible_mark(stream):
+    code = f"import sys; sys.{stream}.write('a' * 5_000_000)"
+    result = docker_cli.run_bounded([sys.executable, "-c", code], timeout=60, env=docker_cli.docker_env(),
+                                    input="", max_bytes=1000)
+    assert getattr(result, stream) == "a" * 1000 + "\n[output truncated at 1000 bytes]"
+    assert result.returncode != 0
+
+
+# unit: tools.container_runner (docker_cli)
+def test_bounded_output_under_the_cap_is_untouched_and_stdin_reaches_the_process():
+    code = "import sys; d = sys.stdin.read(); sys.stdout.write(d); sys.stderr.write('warn'); sys.exit(3)"
+    result = docker_cli.run_bounded([sys.executable, "-c", code], timeout=60, env=docker_cli.docker_env(),
+                                    input="hello", max_bytes=1000)
+    assert (result.stdout, result.stderr, result.returncode) == ("hello", "warn", 3)
