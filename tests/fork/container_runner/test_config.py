@@ -54,7 +54,7 @@ def test_missing_or_undigested_image_fails(monkeypatch, image):
 def test_valid_digest_builds_closed_contract(monkeypatch):
     _patch_section(monkeypatch, {"container_runner": {"image": DIGEST}})
     c = contract_from_config(load_runner_config())
-    assert (c.image, c.network, c.mounts, c.engine, c.runtime) == (DIGEST, "none", (), "local", "default")
+    assert (c.image, c.network, c.engine, c.runtime) == (DIGEST, "none", "local", "default")
     with pytest.raises(dataclasses.FrozenInstanceError):
         c.network = "bridge"
 
@@ -63,5 +63,28 @@ def test_valid_digest_builds_closed_contract(monkeypatch):
 def test_always_grant_grants_and_releases():
     cap = AlwaysGrant()
     permit = cap.acquire("agent", "local", weight=2)
-    assert permit is not None
+    assert permit == ("agent", "local", 2)
     cap.release(permit)
+
+
+_INVALID_LIMITS = [
+    ("cpus", 0), ("cpus", -1), ("cpus", True), ("cpus", "2"), ("cpus", None),
+    ("memory", "lots"), ("memory", ""), ("memory", 512), ("memory", "1 g"), ("memory", "-1g"),
+    ("pids_limit", 0), ("pids_limit", True), ("pids_limit", 1.5), ("pids_limit", "9"),
+    ("timeout_seconds", 0), ("timeout_seconds", False), ("timeout_seconds", None),
+]
+
+
+# unit: tools.container_runner (config)
+@pytest.mark.parametrize("key, value", _INVALID_LIMITS)
+def test_invalid_limits_fail_with_a_clear_error(monkeypatch, key, value):
+    _patch_section(monkeypatch, {"container_runner": {"image": DIGEST, key: value}})
+    with pytest.raises(ContractError, match=key):
+        contract_from_config(load_runner_config())
+
+
+# unit: tools.container_runner (config)
+@pytest.mark.parametrize("memory", ["512m", "1G", "1.5gb", "1024", "64KB"])
+def test_valid_memory_formats_are_accepted(monkeypatch, memory):
+    _patch_section(monkeypatch, {"container_runner": {"image": DIGEST, "memory": memory}})
+    assert contract_from_config(load_runner_config()).memory == memory

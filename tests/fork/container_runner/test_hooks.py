@@ -290,6 +290,22 @@ def test_configuration_error_fails_without_a_container(enabled, runner_config, i
     assert "delegation.container_runner.image" in entry["error"]
 
 
+@pytest.mark.parametrize("category, setup", [("ContractError", "image"), ("PolicyError", "policy")])
+def test_rejection_is_logged_with_task_id_and_category(enabled, runner_config, caplog, category, setup):
+    # verifies: F-001/AC-09
+    runner_config["image"] = None if setup == "image" else runner_config["image"]
+    token = set_terminal_scope(TerminalPolicyRefusal("cannot parse config.yaml")) if setup == "policy" else None
+    try:
+        with caplog.at_level("ERROR", logger="tools.container_runner.hooks"):
+            child = Child()
+            _run(child)
+    finally:
+        if token is not None:
+            reset_terminal_scope(token)
+    record = next(r for r in caplog.records if "child rejected" in r.getMessage())
+    assert category in record.getMessage() and "task_id=" in record.getMessage()
+
+
 # ── AC-10: a straggler worker after the timeout ─────────────────────────────
 
 def test_timed_out_worker_cannot_recreate_or_run_anything(enabled, monkeypatch):

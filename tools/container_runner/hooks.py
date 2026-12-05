@@ -2,7 +2,8 @@
 
 ``bind_child_sandbox`` runs in ``_ChildRun.seed_workspace``, before the child's first tool, and
 ``release_child_sandbox`` in ``_ChildRun.cleanup``, on every path. With
-``delegation.container_runner.enabled`` off both are inert and import nothing else (AC-01).
+``delegation.container_runner.enabled`` off both are inert and do not import ``lifecycle``,
+``policy`` or Docker (AC-01).
 """
 
 from __future__ import annotations
@@ -53,7 +54,7 @@ def release_child_sandbox(run: Any) -> None:
 def _bind(child: Any, task_id: str) -> None:
     from tools.container_runner import lifecycle
     from tools.container_runner.config import load_runner_config
-    from tools.container_runner.contract import contract_from_config
+    from tools.container_runner.contract import ContractError, contract_from_config
     from tools.container_runner.docker_args import WORKDIR
     from tools.container_runner.policy import BACKEND_NAME, PolicyError, TaskEnvironment, build_child_policy
     from tools.container_runner.reaper import ensure_reaper_started
@@ -64,8 +65,13 @@ def _bind(child: Any, task_id: str) -> None:
     with _lock:
         if task_id in _bindings:
             raise PolicyError(f"task {task_id} already has a sandbox")
-    policy = build_child_policy(child)
-    contract = contract_from_config(load_runner_config())
+    try:
+        policy = build_child_policy(child)
+        contract = contract_from_config(load_runner_config())
+    except (PolicyError, ContractError) as exc:
+        logger.error("container_runner: child rejected task_id=%s category=%s error=%s",
+                     task_id, type(exc).__name__, exc)
+        raise
     agent = home_profile_name()
     _ensure_provider()
     sandbox = lifecycle.create_sandbox(contract, agent=agent, subagent=SUBAGENT_TYPE, task_id=task_id,

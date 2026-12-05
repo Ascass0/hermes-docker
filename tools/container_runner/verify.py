@@ -11,8 +11,8 @@ from typing import Any, Mapping, Sequence
 
 from tools.container_runner.contract import Contract
 from tools.container_runner.docker_args import NAME_PREFIX, WORKDIR
+from tools.container_runner.labels import PREFIX
 
-LABEL_PREFIX = "dockerai."
 TMPFS_TARGETS = frozenset({"/tmp", WORKDIR})
 DOCKER_SOCKET = "docker.sock"
 _NO_NEW_PRIVILEGES = {"no-new-privileges", "no-new-privileges:true"}
@@ -62,7 +62,7 @@ def verify_container(inspect: Mapping[str, Any], *, contract: Contract, labels: 
 
     expect(inspect.get("Name") == f"/{NAME_PREFIX}{sandbox_id}", "container name does not match the sandbox id")
     expect(config.get("Image") == contract.image, "image is not the contract image pinned by digest")
-    found = {k: v for k, v in (config.get("Labels") or {}).items() if k.startswith(LABEL_PREFIX)}
+    found = {k: v for k, v in (config.get("Labels") or {}).items() if k.startswith(PREFIX)}
     expect(found == dict(labels), "dockerai.* labels are not exactly the lifecycle labels")
     expect(config.get("User") == f"{uid}:{gid}", f"user is not {uid}:{gid}")
     expect(host.get("CapDrop") == ["ALL"], "CapDrop is not [ALL]")

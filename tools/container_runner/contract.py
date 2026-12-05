@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from typing import Any, Mapping
 
 DIGEST_RE = re.compile(r"^\S+@sha256:[0-9a-f]{64}$")
+_MEMORY_RE = re.compile(r"^\d+(\.\d+)?[bkmgtp]?b?$", re.IGNORECASE)
 
 
 class ContractError(ValueError):
@@ -21,7 +22,6 @@ class Contract:
     pids_limit: int
     timeout_seconds: int
     network: str = "none"
-    mounts: tuple = ()
     engine: str = "local"
     runtime: str = "default"
 
@@ -33,10 +33,19 @@ def contract_from_config(cfg: Mapping[str, Any]) -> Contract:
         raise ContractError("delegation.container_runner.image is required")
     if not DIGEST_RE.match(image):
         raise ContractError("delegation.container_runner.image must be pinned as <name>@sha256:<64 hex>")
+    cpus, memory = cfg["cpus"], cfg["memory"]
+    if isinstance(cpus, bool) or not isinstance(cpus, (int, float)) or not cpus > 0:
+        raise ContractError("delegation.container_runner.cpus must be a number greater than 0")
+    if not isinstance(memory, str) or not _MEMORY_RE.match(memory):
+        raise ContractError("delegation.container_runner.memory must look like 512m or 1g")
+    for key in ("pids_limit", "timeout_seconds"):
+        value = cfg[key]
+        if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+            raise ContractError(f"delegation.container_runner.{key} must be an integer greater than 0")
     return Contract(
         image=image,
-        cpus=cfg["cpus"],
-        memory=cfg["memory"],
+        cpus=cpus,
+        memory=memory,
         pids_limit=cfg["pids_limit"],
         timeout_seconds=cfg["timeout_seconds"],
     )

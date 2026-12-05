@@ -58,9 +58,6 @@ def test_container_removed_after_tool_error(eval_image):
     sandbox = new_sandbox(eval_image, task_id="lifecycle-error", capacity=capacity)
     try:
         assert sh(sandbox, "exit 7").returncode == 7
-        raise RuntimeError("task failed")
-    except RuntimeError:
-        pass
     finally:
         sandbox.destroy()
     assert not container_exists(sandbox)

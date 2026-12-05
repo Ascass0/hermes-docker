@@ -96,7 +96,7 @@ def _single(values: dict[str, list[str]], name: str) -> str:
 
 
 def _check_options(flags: set[str], values: dict[str, list[str]]) -> None:
-    missing = {"-d", "--init", "--read-only"} - flags
+    missing = _FLAGS - flags
     if missing:
         raise RunArgsError(f"missing required flag(s): {sorted(missing)}")
     if not _NAME_RE.match(_single(values, "--name")):

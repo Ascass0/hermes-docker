@@ -5,14 +5,15 @@ from __future__ import annotations
 import re
 import uuid
 
-MANAGED = "dockerai.managed"
-KIND = "dockerai.kind"
-AGENT = "dockerai.agent"
-SUBAGENT = "dockerai.subagent"
-TASK_ID = "dockerai.task-id"
-SANDBOX_ID = "dockerai.sandbox-id"
-ENGINE = "dockerai.engine"
-RUNTIME = "dockerai.runtime"
+PREFIX = "dockerai."
+MANAGED = f"{PREFIX}managed"
+KIND = f"{PREFIX}kind"
+AGENT = f"{PREFIX}agent"
+SUBAGENT = f"{PREFIX}subagent"
+TASK_ID = f"{PREFIX}task-id"
+SANDBOX_ID = f"{PREFIX}sandbox-id"
+ENGINE = f"{PREFIX}engine"
+RUNTIME = f"{PREFIX}runtime"
 
 REQUIRED_LABELS = (MANAGED, KIND, AGENT, SUBAGENT, TASK_ID, SANDBOX_ID, ENGINE, RUNTIME)
 
