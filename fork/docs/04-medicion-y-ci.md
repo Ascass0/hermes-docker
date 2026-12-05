@@ -19,7 +19,8 @@
 | `ci.required` | `true`: `mth integrate` no fusiona sin la CI en verde |
 | Protección de rama | Ruleset `claude-methodology` en `main` y `development`: solo PR con merge commit, sin borrado ni force-push y con el check `gitleaks` obligatorio ([ADR-003](producto/ADR-003-el-repositorio-es-publico.md)) |
 | Workflows de externos | Requieren aprobación manual (`all_external_contributors`) |
-| Evals con Docker, `runsc`, `kata` | En local, con el script de `commands.test`; no hay runner propio |
+| `commands.test` | [`fork/scripts/fork_tests.sh`](../scripts/fork_tests.sh): subconjunto acotado de upstream (delegación, backend Docker de terminal, toolsets y MCP, con dobles; 29 ficheros, 577 tests, ~20 s) más `tests/fork`. La suite completa de upstream tarda cerca de una hora y no entra en el gate |
+| Evals con Docker, `runsc`, `kata` | En local con `FORK_EVALS=1`, desde `tests/fork/evals`; fuera del gate; no hay runner propio |
 
 Lo que lista [En cada PR](#en-cada-pr) entra en la CI cuando exista `commands.test` y los tests propios en `tests/fork/`.
 
