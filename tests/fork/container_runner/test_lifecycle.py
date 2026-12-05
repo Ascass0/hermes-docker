@@ -407,3 +407,67 @@ def test_bounded_output_under_the_cap_is_untouched_and_stdin_reaches_the_process
     result = docker_cli.run_bounded([sys.executable, "-c", code], timeout=60, env=docker_cli.docker_env(),
                                     input="hello", max_bytes=1000)
     assert (result.stdout, result.stderr, result.returncode) == ("hello", "warn", 3)
+
+
+def test_sandbox_is_registered_before_docker_run_so_a_slow_creation_is_not_an_orphan():
+    # verifies: F-001/AC-12
+    seen = {}
+
+    class Recording(FakeDocker):
+        def __call__(self, args, *, timeout, runner=None):
+            if args[0] == "run":
+                seen["registered"] = set(registry.active_ids())
+            return super().__call__(args, timeout=timeout, runner=runner)
+
+    docker = Recording()
+    sandbox = _create(docker)
+    assert sandbox.sandbox_id in seen["registered"]
+    sandbox.destroy()
+
+
+def test_a_failing_rollback_does_not_hide_the_creation_failure(caplog):
+    # verifies: F-001/AC-08
+    class BrokenRelease(FakeCapacity):
+        def release(self, permit):
+            raise RuntimeError("release broke")
+
+    docker = FakeDocker(fail={"inspect": (1, "boom")})
+    with pytest.raises(SandboxError, match="docker inspect failed"):
+        create_sandbox(CONTRACT, agent="default", subagent="s", task_id="t-1", capacity=BrokenRelease(),
+                       uid=1000, gid=1000, run=docker)
+    assert "rollback failed" in caplog.text and "t-1" in caplog.text
+
+
+def test_exec_failures_leave_a_trace_with_both_ids(caplog):
+    # verifies: F-001/AC-03
+    def slow(args):
+        raise subprocess.TimeoutExpired("docker", 5)
+
+    sandbox = Sandbox(CONTAINER_ID, "s" * 32, permit=None, capacity=FakeCapacity(), task_id="t-9",
+                      run=FakeDocker(exec_result=slow))
+    with pytest.raises(SandboxError):
+        sandbox.exec(["x"], timeout=5)
+    sandbox.destroy()
+    with pytest.raises(SandboxClosed):
+        sandbox.exec(["x"], timeout=5)
+    assert caplog.text.count("sandbox_id=" + "s" * 32) >= 2 and "task_id=t-9" in caplog.text
+
+
+def test_destroy_does_not_hold_the_lock_while_removing():
+    # verifies: F-001/AC-10
+    inside_rm, finish = threading.Event(), threading.Event()
+
+    class SlowRm(FakeDocker):
+        def __call__(self, args, *, timeout, runner=None):
+            if args[0] == "rm":
+                inside_rm.set()
+                finish.wait(5)
+            return super().__call__(args, timeout=timeout, runner=runner)
+
+    sandbox = _create(SlowRm())
+    destroyer = threading.Thread(target=sandbox.destroy)
+    destroyer.start()
+    assert inside_rm.wait(5)
+    assert sandbox.closed is True  # would block if destroy held the condition during rm
+    finish.set()
+    destroyer.join(5)

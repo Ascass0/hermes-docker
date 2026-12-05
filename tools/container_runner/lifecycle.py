@@ -45,9 +45,10 @@ class Sandbox:
     """A verified, running task container. ``destroy`` is idempotent and closes it for good."""
 
     def __init__(self, container_id: str, sandbox_id: str, *, permit: Any, capacity: CapacityProvider,
-                 run: Run = run_docker, drain_timeout: float = DRAIN_TIMEOUT_SECONDS):
+                 task_id: str = "", run: Run = run_docker, drain_timeout: float = DRAIN_TIMEOUT_SECONDS):
         self.container_id = container_id
         self.sandbox_id = sandbox_id
+        self.task_id = task_id
         self._permit = permit
         self._capacity = capacity
         self._run = run
@@ -56,6 +57,7 @@ class Sandbox:
         self._active = 0
         self._closed = False
         self._removed = False
+        self._destroying = False
         self._released = False
 
     @property
@@ -70,6 +72,8 @@ class Sandbox:
             raise SandboxError("exec needs a non-empty list of string arguments")
         with self._cond:
             if self._closed:
+                logger.warning("container_runner: exec on a closed sandbox sandbox_id=%s task_id=%s",
+                               self.sandbox_id, self.task_id)
                 raise SandboxClosed(f"sandbox {self.sandbox_id} is closed")
             self._active += 1
         try:
@@ -79,8 +83,12 @@ class Sandbox:
             return self._run(["exec", "-i", f"--workdir={WORKDIR}", self.container_id, *cmd_args],
                              timeout=timeout, runner=runner)
         except subprocess.TimeoutExpired as exc:
+            logger.warning("container_runner: exec timed out sandbox_id=%s task_id=%s timeout=%s",
+                           self.sandbox_id, self.task_id, timeout)
             raise SandboxError(f"exec in sandbox {self.sandbox_id} timed out after {timeout}s") from exc
         except (OSError, DockerUnavailable) as exc:
+            logger.error("container_runner: exec could not run sandbox_id=%s task_id=%s category=%s error=%s",
+                         self.sandbox_id, self.task_id, type(exc).__name__, exc)
             raise SandboxError(f"exec in sandbox {self.sandbox_id} could not run: {exc}") from exc
         finally:
             with self._cond:
@@ -91,21 +99,31 @@ class Sandbox:
         """Close, wait for running execs (bounded), ``rm -f``, unregister and release the permit."""
         with self._cond:
             self._closed = True
-            if self._removed:
+            if self._removed or self._destroying:
                 return
+            self._destroying = True
             if not self._cond.wait_for(lambda: self._active == 0, timeout=self._drain_timeout):
-                logger.warning("container_runner: removing sandbox_id=%s with exec still running", self.sandbox_id)
-            try:
-                removed = remove_container(self._run, self.sandbox_id)
-            finally:
-                registry.unregister(self.sandbox_id)
-                if not self._released:
-                    self._released = True
-                    self._capacity.release(self._permit)
-            if not removed:
-                raise SandboxError(f"could not remove sandbox {self.sandbox_id}; the reaper will retry")
-            self._removed = True
-            logger.info("container_runner: sandbox destroyed sandbox_id=%s", self.sandbox_id)
+                logger.warning("container_runner: removing sandbox_id=%s task_id=%s with exec still running",
+                               self.sandbox_id, self.task_id)
+        removed = False
+        try:
+            removed = remove_container(self._run, self.sandbox_id)
+        finally:
+            self._finalize(removed)
+        if not removed:
+            raise SandboxError(f"could not remove sandbox {self.sandbox_id}; the reaper will retry")
+        logger.info("container_runner: sandbox destroyed sandbox_id=%s task_id=%s", self.sandbox_id, self.task_id)
+
+    def _finalize(self, removed: bool) -> None:
+        """Unregister and release the permit exactly once; a failed ``rm`` stays retryable."""
+        registry.unregister(self.sandbox_id)
+        with self._cond:
+            self._destroying = False
+            self._removed = removed
+            release = not self._released
+            self._released = True
+        if release:
+            self._capacity.release(self._permit)
 
 
 def remove_container(run: Run, sandbox_id: str) -> bool:
@@ -133,8 +151,9 @@ def create_sandbox(contract: Contract, *, agent: str, subagent: str, task_id: st
     try:
         labels = build_labels(agent=agent, subagent=subagent, task_id=task_id, sandbox_id=sandbox_id,
                               engine=contract.engine, runtime=contract.runtime)
-        args = build_run_args(contract, agent=agent, subagent=subagent, task_id=task_id,
-                              sandbox_id=sandbox_id, uid=uid, gid=gid)
+        args = build_run_args(contract, labels=labels, sandbox_id=sandbox_id, uid=uid, gid=gid)
+        # Registered before docker run: a slow creation must not look like an orphan to the reaper.
+        registry.register(sandbox_id)
         started = True
         container_id = _checked_stdout(run(args, timeout=DOCKER_TIMEOUT_SECONDS), "docker run").strip()
         if not _CONTAINER_ID_RE.match(container_id):
@@ -142,16 +161,18 @@ def create_sandbox(contract: Contract, *, agent: str, subagent: str, task_id: st
         inspect = _inspect(run, container_id)
         verify_container(inspect, contract=contract, labels=labels, sandbox_id=sandbox_id, uid=uid, gid=gid,
                          image_env=_image_env(run, contract.image))
-        registry.register(sandbox_id)
     except BaseException as exc:
-        _rollback(run, capacity, permit, sandbox_id, started)
+        try:
+            _rollback(run, capacity, permit, sandbox_id, started)
+        except Exception:  # boundary: the creation failure below is the cause that must surface
+            logger.exception("container_runner: rollback failed sandbox_id=%s task_id=%s", sandbox_id, task_id)
         if isinstance(exc, Exception):
             logger.error("container_runner: sandbox creation failed sandbox_id=%s task_id=%s error=%s",
                          sandbox_id, task_id, exc)
             raise SandboxError(f"sandbox creation failed: {exc}") from exc
         raise
     logger.info("container_runner: sandbox created sandbox_id=%s task_id=%s", sandbox_id, task_id)
-    return Sandbox(container_id, sandbox_id, permit=permit, capacity=capacity, run=run)
+    return Sandbox(container_id, sandbox_id, permit=permit, capacity=capacity, task_id=task_id, run=run)
 
 
 def _checked_stdout(result: subprocess.CompletedProcess, step: str) -> str:

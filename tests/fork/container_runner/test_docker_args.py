@@ -10,8 +10,12 @@ SID = "b" * 32
 
 
 def _args(contract=None, **over):
+    contract = contract or Contract(DIGEST, 1, "1g", 256, 600)
     kw = dict(agent="default", subagent="researcher", task_id="t-1", sandbox_id=SID, uid=1000, gid=1000)
-    return da.build_run_args(contract or Contract(DIGEST, 1, "1g", 256, 600), **{**kw, **over})
+    kw.update(over)
+    labels = lb.build_labels(agent=kw["agent"], subagent=kw["subagent"], task_id=kw["task_id"],
+                             sandbox_id=kw["sandbox_id"], engine=contract.engine, runtime=contract.runtime)
+    return da.build_run_args(contract, labels=labels, sandbox_id=kw["sandbox_id"], uid=kw["uid"], gid=kw["gid"])
 
 
 def test_hardening_and_image():

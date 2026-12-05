@@ -9,7 +9,7 @@ from __future__ import annotations
 import re
 
 from tools.container_runner.contract import DIGEST_RE, Contract
-from tools.container_runner.labels import REQUIRED_LABELS, MANAGED, build_labels
+from tools.container_runner.labels import REQUIRED_LABELS, MANAGED
 
 NAME_PREFIX = "dockerai-"
 WORKDIR = "/work"
@@ -31,13 +31,11 @@ class RunArgsError(ValueError):
     """The run vector violates a sandbox invariant (fail closed)."""
 
 
-def build_run_args(contract: Contract, *, agent: str, subagent: str, task_id: str,
-                   sandbox_id: str, uid: int, gid: int) -> list[str]:
-    """Arguments after ``docker``; raises ``RunArgsError`` if the result is not safe."""
+def build_run_args(contract: Contract, *, labels: dict[str, str], sandbox_id: str,
+                   uid: int, gid: int) -> list[str]:
+    """Arguments after ``docker`` for the given labels (built once by the caller); raises ``RunArgsError`` if unsafe."""
     if uid == 0 or gid == 0 or uid < 0 or gid < 0:
         raise RunArgsError("the sandbox user must not be root")
-    labels = build_labels(agent=agent, subagent=subagent, task_id=task_id,
-                          sandbox_id=sandbox_id, engine=contract.engine, runtime=contract.runtime)
     owner = f"uid={uid},gid={gid}"
     args = [
         "run", "-d", "--init",
