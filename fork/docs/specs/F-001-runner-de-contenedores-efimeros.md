@@ -3,7 +3,7 @@
 - Estado: aprobada
 - Fecha: 2026-12-03
 - Formato: compacto
-- ADRs: —
+- ADRs: ADR-004
 - Sustituye a: —
 - Seguridad: datos sensibles (secretos del agente), acceso al daemon de Docker, aislamiento entre tareas
 
@@ -106,3 +106,31 @@ Todos fallan cerrado: la tarea devuelve error, no se crea nada y no hay alternat
 
 - Validación: el prototipo confirmó que bastan dos enganches en el cierre y la creación del hijo, sin tocar el bucle de delegación. También mostró que el backend Docker de upstream añade montajes, variables y sondas que la configuración no controla ([informe de validación](../validation-report.md#5-prototipo-mínimo-paso-3), sección 5).
 - Extensión propuesta (borrador, no cambia esta spec hasta aprobarse): etiqueta `dockerai.engagement` ([F-013](F-013-engagements.md)) y pasarela de egreso previa al sandbox con red `controlled`, que cambia la comprobación de red de `docker inspect` ([F-011](F-011-red-con-egreso-controlado.md)).
+
+### Primera entrega (sin F-002, F-006, F-007 ni F-010)
+
+- Cubre AC-01 a AC-12. AC-13 (proxy del socket) va en un plan aparte: F-001 no pasa a `implementada` hasta cerrarlo. El runner nunca monta el socket.
+- Backend: propio, derivado de `BaseEnvironment` ([ADR-004](../producto/ADR-004-el-sandbox-por-tarea-es-un-backend-propio-del-fork.md)), con `create_sandbox`, `Sandbox.exec` y `Sandbox.destroy`; el listado de gestionados vive en el reaper. No se crea `ExecutionBackend` (lo introduce F-010) ni un gancho de artefactos (lo introduce F-006).
+- Contrato transitorio, hasta que F-002 lo sustituya: `delegation.container_runner.image` (por digest `@sha256:<64 hex>`, una imagen para todos los tipos) y valores por defecto fijos, todos configurables bajo `delegation.container_runner.*`:
+
+| Clave | Por defecto |
+|---|---|
+| `cpus` | `1` |
+| `memory` | `1g` |
+| `pids_limit` | `256` |
+| `timeout_seconds` | `600` |
+| red | `none` |
+| usuario | UID y GID del proceso del agente, no root |
+| montajes | ninguno |
+| sistema de ficheros | raíz de solo lectura; `tmpfs` limitados en `/tmp` y en `/work` (directorio de trabajo) |
+| `dockerai.engine` | `local` |
+| `dockerai.runtime` | `default` (el del daemon; sin `--runtime`) |
+
+- Capacidad: `CapacityProvider.acquire(agent, engine, weight)` y `release(permiso)`; la implementación de F-001 concede siempre. La cola de «la tarea espera» (pasos 2 y 7) la aporta F-007, no esta entrega.
+- Reaper propio (el de upstream filtra por `hermes-agent=1` y `status=exited`, no sirve): solo toca contenedores `dockerai.managed=1` con su `dockerai.agent` cuyo `dockerai.sandbox-id` no está en el registro de tareas activas del proceso y con más de 60 s de vida. Supone un proceso por perfil de agente.
+- Un test de contrato de `BaseEnvironment` en `tests/fork/` avisa si una sincronización cambia la interfaz que usa el backend.
+- El reaper arranca con el primer sandbox del proceso, no al iniciar el proceso (eso exigiría otro enganche en upstream): los huérfanos de un fallo previo permanecen hasta ese momento.
+- Al vencer el timeout de un `exec` se mata el cliente `docker exec`, pero el proceso sigue vivo en el contenedor hasta `destroy`; lo acotan los límites de PIDs, CPU y memoria.
+- La salida de `docker exec` tiene tope (8 MiB) y se marca como truncada si lo supera.
+- Si el proceso termina a mitad de una delegación, el contenedor sobrevive hasta que el reaper del siguiente proceso lo elimine.
+- Dentro del sandbox se omiten las aprobaciones de comandos peligrosos, como en el backend Docker de upstream: la frontera es el aislamiento del contenedor.

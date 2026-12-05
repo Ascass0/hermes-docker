@@ -835,6 +835,8 @@ class _ChildRun:
             with child_profile_scope(self.child):
                 record_session_cwd(self.child_task_id, parent_cwd)
             register_container_alias(self.child_task_id, self.parent_task_id)
+        from tools.container_runner.hooks import bind_child_sandbox  # F-001, ADR-004
+        bind_child_sandbox(self)
 
         self.worktree_info = _create_isolated_worktree(self.parent_agent, self.parent_task_id, self.subagent_id)
         if self.worktree_info is not None:
@@ -1131,6 +1133,8 @@ class _ChildRun:
         interrupt list → close the child (unless a timed-out worker still owns it) → pop the child's Relay scope if
         no turn is active."""
         child = self.child
+        from tools.container_runner.hooks import release_child_sandbox  # F-001, ADR-004
+        release_child_sandbox(self)
         heartbeat.stop()
 
         # Safe even if the child was never registered (ID missing on test doubles).
