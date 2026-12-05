@@ -6,7 +6,7 @@ import re
 from dataclasses import dataclass
 from typing import Any, Mapping
 
-_DIGEST_RE = re.compile(r"^\S+@sha256:[0-9a-f]{64}$")
+DIGEST_RE = re.compile(r"^\S+@sha256:[0-9a-f]{64}$")
 
 
 class ContractError(ValueError):
@@ -31,7 +31,7 @@ def contract_from_config(cfg: Mapping[str, Any]) -> Contract:
     image = cfg.get("image")
     if not isinstance(image, str) or not image:
         raise ContractError("delegation.container_runner.image is required")
-    if not _DIGEST_RE.match(image):
+    if not DIGEST_RE.match(image):
         raise ContractError("delegation.container_runner.image must be pinned as <name>@sha256:<64 hex>")
     return Contract(
         image=image,
