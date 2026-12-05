@@ -37,6 +37,7 @@ def memory_bytes(value: str) -> int:
 
 
 def nano_cpus(value: Any) -> int:
+    """CPU count (or fraction) as the nano-CPUs ``docker inspect`` reports; raises ``ValueError`` if unreadable."""
     try:
         return int(Decimal(str(value)) * 1_000_000_000)
     except InvalidOperation as exc:

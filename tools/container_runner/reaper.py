@@ -113,6 +113,7 @@ def ensure_reaper_started(agent: str, interval_seconds: float = 300) -> None:
 
 
 def stop_reaper(timeout: float = 5) -> None:
+    """Stop the periodic pass and join its thread for up to ``timeout`` seconds (used by tests and shutdown)."""
     global _thread
     with _lock:
         thread, _thread = _thread, None

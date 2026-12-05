@@ -44,5 +44,6 @@ class ContainerEnvironment(BaseEnvironment):
         return _ThreadedProcessHandle(exec_fn)
 
     def cleanup(self) -> None:
+        """Destroy the sandbox only when this environment owns it."""
         if self._owns_sandbox:
             self._sandbox.destroy()

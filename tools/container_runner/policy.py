@@ -65,6 +65,7 @@ class ChildPolicy(Mapping):
         return len(self._values)
 
     def bind(self, environment: Any) -> None:
+        """Attach the child's sandbox environment; raises ``PolicyClosed`` once the policy is closed."""
         with self._lock:
             self._check_open()
             self._environment = environment

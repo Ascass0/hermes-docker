@@ -20,6 +20,7 @@ class DockerUnavailable(RuntimeError):
 
 
 def docker_env() -> dict[str, str]:
+    """The minimal environment the Docker CLI gets: PATH, HOME and the daemon variables, never the agent's secrets."""
     return {key: os.environ[key] for key in _ENV_KEYS if key in os.environ}
 
 
