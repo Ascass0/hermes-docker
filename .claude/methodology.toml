@@ -4,7 +4,7 @@ remote = 'origin'
 forge = 'github'
 
 [commands]
-test = ''
+test = 'bash fork/scripts/fork_tests.sh'
 precommit = ''
 
 [paths]
