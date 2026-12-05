@@ -12,13 +12,19 @@ SANDBOX_ERROR_EXIT = 126
 
 
 class ContainerEnvironment(BaseEnvironment):
-    """``BaseEnvironment`` bound to one already created ``Sandbox``; ``cleanup`` destroys it."""
+    """``BaseEnvironment`` bound to one already created ``Sandbox``.
+
+    ``owns_sandbox`` decides whether ``cleanup`` destroys it. A task's environment does not own it
+    (F-001 step 7): terminal cache evictions such as the idle reaper or the per-turn cleanup must not
+    destroy the sandbox under a running child; the release hook does.
+    """
 
     _stdin_mode = "payload"
 
-    def __init__(self, sandbox: Sandbox, *, timeout: int, cwd: str = WORKDIR):
+    def __init__(self, sandbox: Sandbox, *, timeout: int, cwd: str = WORKDIR, owns_sandbox: bool = True):
         super().__init__(cwd=cwd, timeout=timeout)
         self._sandbox = sandbox
+        self._owns_sandbox = owns_sandbox
         self.init_session()
 
     def _run_bash(self, cmd_string: str, *, login: bool = False, timeout: int = 120,
@@ -38,4 +44,5 @@ class ContainerEnvironment(BaseEnvironment):
         return _ThreadedProcessHandle(exec_fn)
 
     def cleanup(self) -> None:
-        self._sandbox.destroy()
+        if self._owns_sandbox:
+            self._sandbox.destroy()

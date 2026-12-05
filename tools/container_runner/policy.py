@@ -86,14 +86,6 @@ class ChildPolicy(Mapping):
             return frozenset(self._env_keys)
 
 
-class TaskEnvironment(ContainerEnvironment):
-    """The task owns the sandbox (F-001 step 7): terminal cache evictions such as the idle reaper or
-    the per-turn cleanup must not destroy it under a running child; the release hook does."""
-
-    def cleanup(self) -> None:
-        return None
-
-
 class SandboxTerminalProvider(TerminalEnvironmentProvider):
     """Terminal backend selected only by a child's ``ChildPolicy``."""
 

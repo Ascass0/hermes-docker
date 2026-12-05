@@ -7,6 +7,7 @@ import pytest
 from tools.container_runner import policy as pol
 from tools.container_runner.docker_args import WORKDIR
 from tools.container_runner.lifecycle import Sandbox, SandboxClosed
+from tools.container_runner.sandbox import ContainerEnvironment
 from tools.terminal_scope import (
     TerminalPolicyRefusal, TerminalPolicyUnavailable, reset_terminal_scope, set_terminal_scope, terminal_env,
 )
@@ -63,7 +64,7 @@ def _child(home=None):
 def _environment():
     docker = Docker()
     sandbox = Sandbox(CONTAINER_ID, SID, permit="permit", capacity=Capacity(), run=docker)
-    return pol.TaskEnvironment(sandbox, timeout=30), sandbox, docker
+    return ContainerEnvironment(sandbox, timeout=30, owns_sandbox=False), sandbox, docker
 
 
 # unit: tools.container_runner (policy)

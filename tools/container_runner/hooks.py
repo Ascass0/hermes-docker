@@ -12,10 +12,15 @@ import logging
 import os
 import threading
 from dataclasses import dataclass
-from typing import Any, Callable
+from typing import TYPE_CHECKING, Any, Callable
 
 from tools.container_runner.capacity import AlwaysGrant
 from tools.container_runner.config import is_enabled
+
+if TYPE_CHECKING:
+    from tools.container_runner.contract import Contract
+    from tools.container_runner.lifecycle import Sandbox
+    from tools.container_runner.policy import ChildPolicy
 
 logger = logging.getLogger(__name__)
 
@@ -31,8 +36,8 @@ _provider: Any = None
 @dataclass
 class _Binding:
     task_id: str
-    policy: Any
-    sandbox: Any
+    policy: "ChildPolicy"
+    sandbox: "Sandbox"
     token: Any = None
 
 
@@ -47,50 +52,77 @@ def release_child_sandbox(run: Any) -> None:
     """Poison the child's policy, then destroy its sandbox and drop its registrations. Never raises."""
     with _lock:
         binding = _bindings.pop(run.child_task_id, None)
-    if binding is not None:
+    if binding is None:
+        return
+    try:
         _release(binding)
+    except Exception:  # boundary: the caller's cleanup must continue whatever fails here
+        logger.exception("container_runner: release failed task_id=%s sandbox_id=%s",
+                         binding.task_id, binding.sandbox.sandbox_id)
 
 
 def _bind(child: Any, task_id: str) -> None:
-    from tools.container_runner import lifecycle
-    from tools.container_runner.config import load_runner_config
-    from tools.container_runner.contract import ContractError, contract_from_config
-    from tools.container_runner.docker_args import WORKDIR
-    from tools.container_runner.policy import BACKEND_NAME, PolicyError, TaskEnvironment, build_child_policy
-    from tools.container_runner.reaper import ensure_reaper_started
-    from tools.terminal_scope import set_terminal_scope
-    from tools.terminal_tool import register_task_env_overrides
-    from tools.terminal_tool_config import home_profile_name
+    from tools.container_runner.policy import PolicyError
 
     with _lock:
-        if task_id in _bindings:
-            raise PolicyError(f"task {task_id} already has a sandbox")
-    try:
-        policy = build_child_policy(child)
-        contract = contract_from_config(load_runner_config())
-    except (PolicyError, ContractError) as exc:
-        logger.error("container_runner: child rejected task_id=%s category=%s error=%s",
-                     task_id, type(exc).__name__, exc)
-        raise
-    agent = home_profile_name()
+        duplicate = task_id in _bindings
+    if duplicate:
+        logger.error("container_runner: child rejected task_id=%s category=PolicyError error=already bound", task_id)
+        raise PolicyError(f"task {task_id} already has a sandbox")
+    policy, contract = _prepare(child, task_id)
     _ensure_provider()
-    sandbox = lifecycle.create_sandbox(contract, agent=agent, subagent=SUBAGENT_TYPE, task_id=task_id,
-                                       capacity=_CAPACITY, uid=os.getuid(), gid=os.getgid())
-    binding = _Binding(task_id, policy, sandbox)
-    with _lock:
-        _bindings[task_id] = binding
+    binding = _create(policy, contract, task_id)
     try:
-        ensure_reaper_started(agent)
-        policy.bind(TaskEnvironment(sandbox, timeout=contract.timeout_seconds))
-        # An env_type override gives the child its own terminal cache key instead of the parent's alias.
-        register_task_env_overrides(task_id, {"env_type": BACKEND_NAME, "cwd": WORKDIR})
-        binding.token = set_terminal_scope(policy)
+        _activate(binding, contract)
     except BaseException:
         with _lock:
             _bindings.pop(task_id, None)
         _release(binding)
         raise
-    logger.info("container_runner: child bound task_id=%s sandbox_id=%s", task_id, sandbox.sandbox_id)
+    logger.info("container_runner: child bound task_id=%s sandbox_id=%s", task_id, binding.sandbox.sandbox_id)
+
+
+def _prepare(child: Any, task_id: str) -> tuple["ChildPolicy", "Contract"]:
+    """Validate the child's policy and the contract before anything is created (FM-01, FM-03, FM-04)."""
+    from tools.container_runner.config import load_runner_config
+    from tools.container_runner.contract import ContractError, contract_from_config
+    from tools.container_runner.policy import PolicyError, build_child_policy
+
+    try:
+        return build_child_policy(child), contract_from_config(load_runner_config())
+    except (PolicyError, ContractError) as exc:
+        logger.error("container_runner: child rejected task_id=%s category=%s error=%s",
+                     task_id, type(exc).__name__, exc)
+        raise
+
+
+def _create(policy: "ChildPolicy", contract: "Contract", task_id: str) -> _Binding:
+    from tools.container_runner import lifecycle
+    from tools.terminal_tool_config import home_profile_name
+
+    sandbox = lifecycle.create_sandbox(contract, agent=home_profile_name(), subagent=SUBAGENT_TYPE,
+                                       task_id=task_id, capacity=_CAPACITY, uid=os.getuid(), gid=os.getgid())
+    binding = _Binding(task_id, policy, sandbox)
+    with _lock:
+        _bindings[task_id] = binding
+    return binding
+
+
+def _activate(binding: _Binding, contract: "Contract") -> None:
+    """Start the reaper and route the child's terminal to its sandbox."""
+    from tools.container_runner.docker_args import WORKDIR
+    from tools.container_runner.policy import BACKEND_NAME
+    from tools.container_runner.reaper import ensure_reaper_started
+    from tools.container_runner.sandbox import ContainerEnvironment
+    from tools.terminal_scope import set_terminal_scope
+    from tools.terminal_tool import register_task_env_overrides
+    from tools.terminal_tool_config import home_profile_name
+
+    ensure_reaper_started(home_profile_name())
+    binding.policy.bind(ContainerEnvironment(binding.sandbox, timeout=contract.timeout_seconds, owns_sandbox=False))
+    # An env_type override gives the child its own terminal cache key instead of the parent's alias.
+    register_task_env_overrides(binding.task_id, {"env_type": BACKEND_NAME, "cwd": WORKDIR})
+    binding.token = set_terminal_scope(binding.policy)
 
 
 def _ensure_provider() -> None:

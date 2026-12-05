@@ -377,3 +377,27 @@ def test_worker_that_read_the_policy_before_poisoning_cannot_run_or_recreate(ena
     new_verbs = enabled.docker.verbs()[len(verbs_before):]
     assert new_verbs == ["rm"]
     assert binding.sandbox.closed
+
+
+def test_release_never_raises_even_when_closing_the_policy_fails(enabled, monkeypatch, caplog):
+    # verifies: F-001/AC-03
+    child = Child()
+    run = SimpleNamespace(child=child, child_task_id="t-close")
+    hooks.bind_child_sandbox(run)
+    binding = hooks._bindings["t-close"]
+    monkeypatch.setattr(binding.policy, "close", lambda: (_ for _ in ()).throw(RuntimeError("close broke")))
+    hooks.release_child_sandbox(run)
+    assert hooks._bindings == {} and "release failed task_id=t-close" in caplog.text
+    monkeypatch.undo()
+    binding.policy.close()
+    hooks._release(binding)
+
+
+def test_a_duplicate_bind_is_logged_and_rejected(enabled, caplog):
+    # verifies: F-001/AC-09
+    run = SimpleNamespace(child=Child(), child_task_id="t-dup")
+    hooks.bind_child_sandbox(run)
+    with pytest.raises(Exception, match="already has a sandbox"):
+        hooks.bind_child_sandbox(run)
+    assert "child rejected task_id=t-dup" in caplog.text
+    hooks.release_child_sandbox(run)
