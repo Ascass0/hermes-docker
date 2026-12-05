@@ -17,7 +17,9 @@
 | Workflows de upstream | Desactivados uno a uno en GitHub (`disabled_manually`); los ficheros no se tocan |
 | [`secrets.yml`](../../.github/workflows/secrets.yml) | Propio del fork, generado por claude-methodology: `gitleaks` en cada PR y en cada push a `main` y `development` |
 | `ci.required` | `true`: `mth integrate` no fusiona sin la CI en verde |
-| Protección de rama | No disponible en el plan actual del repositorio; el check lo exige `mth integrate` |
+| Protección de rama | Ruleset `claude-methodology` en `main` y `development`: solo PR con merge commit, sin borrado ni force-push y con el check `gitleaks` obligatorio ([ADR-003](producto/ADR-003-el-repositorio-es-publico.md)) |
+| Workflows de externos | Requieren aprobación manual (`all_external_contributors`) |
+| Evals con Docker, `runsc`, `kata` | En local, con el script de `commands.test`; no hay runner propio |
 
 Lo que lista [En cada PR](#en-cada-pr) entra en la CI cuando exista `commands.test` y los tests propios en `tests/fork/`.
 
