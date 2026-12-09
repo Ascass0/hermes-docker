@@ -19,3 +19,5 @@ delegation:
 ```
 
 El proxy no tiene red, corre como usuario 10001, con sistema de ficheros de solo lectura y sin capacidades.
+
+El proxy crea `proxy.sock` con modo 0660 y grupo 10001, así que el servicio `agent` recibe ese grupo con `group_add: ["10001"]`. El volumen no se monta `:ro`: conectarse a un socket Unix exige permiso de escritura sobre él.

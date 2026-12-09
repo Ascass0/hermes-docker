@@ -8,12 +8,15 @@ import uuid
 import pytest
 
 from tests.fork.evals.helpers import (
-    CountingCapacity, EVAL_AGENT, container_exists, docker, inspect_container, new_sandbox, sh, wait_until,
+    CountingCapacity, EVAL_AGENT, container_exists, docker, inspect_container, make_contract, new_sandbox, sh,
+    wait_until,
 )
 from tests.fork.evals.proxy_harness import PROXY_LABEL, REPO_ROOT, daemon_socket
 from tools.container_runner import hooks, registry
 from tools.container_runner.contract import ContractError, contract_from_config
+from tools.container_runner.docker_args import NAME_PREFIX, build_run_args
 from tools.container_runner.docker_cli import docker_runner
+from tools.container_runner.labels import build_labels, new_sandbox_id
 from tools.container_runner.lifecycle import SandboxError
 
 # F-001 (second delivery): the runner reaches the real daemon only through the socket proxy (ADR-005).
@@ -128,6 +131,35 @@ def test_proxy_refuses_dangerous_container_creation_and_nothing_is_created(eval_
     assert DAEMON_ERROR in result.stderr, result.stderr
     assert _created_with(token) == []
     assert docker("ps", "-a", "-q", "--filter", f"name=fork-evals-reject-{token}").stdout.split() == []
+    assert _managed_ids() == before
+
+
+@pytest.fixture
+def user_network():
+    """A user-defined network (managed label, test prefix) the daemon would accept a container on."""
+    name = f"fork-evals-net-{uuid.uuid4().hex[:12]}"
+    result = docker("network", "create", "--label=dockerai.managed=1", "--label=dockerai.evals-proxy=1", name)
+    assert result.returncode == 0, result.stderr
+    try:
+        yield name
+    finally:
+        docker("network", "rm", name)
+
+
+@pytest.mark.parametrize("network", ["bridge", "user"])
+# verifies: F-001/AC-14
+def test_proxy_refuses_a_runner_create_on_any_network_but_none(eval_image, socket_proxy, user_network, network):
+    sandbox_id = new_sandbox_id()
+    contract = make_contract(eval_image, docker_host=socket_proxy,
+                             network=user_network if network == "user" else network)
+    labels = build_labels(agent=EVAL_AGENT, subagent="default", task_id="proxy-network", sandbox_id=sandbox_id,
+                          engine="local", runtime="default")
+    before = _managed_ids()
+    args = build_run_args(contract, labels=labels, sandbox_id=sandbox_id, uid=os.getuid(), gid=os.getgid())
+    result = docker_runner(socket_proxy)(args)
+    assert result.returncode != 0
+    assert "network must be none" in result.stderr, result.stderr
+    assert inspect_container(f"{NAME_PREFIX}{sandbox_id}") is None
     assert _managed_ids() == before
 
 
@@ -247,3 +279,5 @@ def test_reference_deployment_mounts_the_socket_only_in_the_proxy():
     holders = [name for name, svc in services.items()
                if any("docker.sock" in str(v.get("source")) for v in svc.get("volumes") or [])]
     assert holders == ["socket-proxy"]
+    # The proxy socket is 0660 of group 10001: the agent needs that group to connect.
+    assert "10001" in [str(gid) for gid in services["agent"].get("group_add") or []]

@@ -24,6 +24,8 @@ services:
     depends_on:
       socket-proxy:
         condition: service_healthy
+    # proxy.sock is 0660 of the proxy group (10001); write access is needed to connect, so no :ro.
+    group_add: ["10001"]
     volumes:
       - dockerai-proxy:/run/dockerai
     # Agent config: delegation.container_runner.docker_host: unix:///run/dockerai/proxy.sock
