@@ -20,6 +20,11 @@ WAIT_COMMAND = ["sleep", "infinity"]
 _USER_RE = re.compile(r"^([0-9]+):([0-9]+)$")
 _NAME_RE = re.compile(r"^dockerai-[0-9a-f]{32}$")
 _PIDS_RE = re.compile(r"^[1-9][0-9]*$")
+# Size 0 would mean "unbounded" to the kernel, and uid/gid 0 a root-owned mount: both excluded.
+_TMPFS_OPTIONS_RE = re.compile(
+    r"rw,nosuid,size=(?P<size>[1-9][0-9]{0,12})(?P<unit>[kmg]?),uid=[1-9][0-9]{0,9},gid=[1-9][0-9]{0,9}")
+_TMPFS_UNITS = {"": 1, "k": 1024, "m": 1024**2, "g": 1024**3}
+MAX_TMPFS_BYTES = 1024**3
 _FLAGS = {"-d", "--init", "--read-only"}
 _VALUED = {
     "--name", "--user", "--cap-drop", "--security-opt", "--pids-limit", "--cpus", "--memory",
@@ -124,14 +129,26 @@ def _check_options(flags: set[str], values: dict[str, list[str]]) -> None:
 
 
 def _check_tmpfs(specs: list[str]) -> None:
+    """Exactly the options ``build_run_args`` emits: no exec/suid/dev, a bounded size, a non-root owner.
+
+    The socket proxy applies this to untrusted create bodies too (ADR-005 decision 4).
+    """
     targets = sorted(spec.split(":", 1)[0] for spec in specs)
     if targets != sorted(["/tmp", WORKDIR]):
         raise RunArgsError("tmpfs must be exactly /tmp and /work")
-    if any("size=" not in spec or "uid=" not in spec or "gid=" not in spec for spec in specs):
-        raise RunArgsError("tmpfs needs a size limit and the sandbox uid/gid")
+    for spec in specs:
+        match = _TMPFS_OPTIONS_RE.fullmatch(spec.split(":", 1)[1] if ":" in spec else "")
+        if not match:
+            raise RunArgsError("tmpfs options must be rw,nosuid,size=<n>[k|m|g],uid=<n>,gid=<n> with a non-root owner")
+        if int(match["size"]) * _TMPFS_UNITS[match["unit"]] > MAX_TMPFS_BYTES:
+            raise RunArgsError("tmpfs size exceeds 1g")
 
 
 def _check_labels(specs: list[str]) -> None:
+    # A second "=" makes the key ambiguous: "k=x=y" reads here as key "k", but Docker may store "k=x"
+    # (a create body with the key "dockerai.agent=x" would pass as "dockerai.agent"; F-001 AC-14).
+    if any(spec.count("=") != 1 for spec in specs):
+        raise RunArgsError("label keys and values must not contain '='")
     labels = dict(spec.partition("=")[::2] for spec in specs)
     if len(labels) != len(specs) or set(labels) != set(REQUIRED_LABELS):
         raise RunArgsError("labels must be exactly the F-001 lifecycle set")

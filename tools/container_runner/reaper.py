@@ -17,7 +17,7 @@ from datetime import datetime
 from typing import Callable
 
 from tools.container_runner import labels, registry
-from tools.container_runner.docker_cli import DockerUnavailable, run_docker
+from tools.container_runner.docker_cli import DockerUnavailable
 
 logger = logging.getLogger(__name__)
 
@@ -53,7 +53,7 @@ def _inspect(ids: list[str], run: Callable) -> list[dict]:
         return []
 
 
-def reap_orphans(agent: str, *, grace_seconds: float = 60, run: Callable = run_docker,
+def reap_orphans(agent: str, *, grace_seconds: float = 60, run: Callable,
                  now: Callable[[], float] = time.time) -> list[str]:
     """Remove this agent's orphan runner containers and return the removed ids."""
     agent_label = labels.sanitize_label_value(agent)
@@ -91,23 +91,23 @@ def reap_orphans(agent: str, *, grace_seconds: float = 60, run: Callable = run_d
     return removed
 
 
-def _loop(agent: str, interval_seconds: float, stop: threading.Event) -> None:
+def _loop(agent: str, interval_seconds: float, stop: threading.Event, run: Callable) -> None:
     while not stop.is_set():
         try:
-            reap_orphans(agent)
+            reap_orphans(agent, run=run)
         except Exception:
             logger.exception("reaper: pass failed")
         stop.wait(interval_seconds)
 
 
-def ensure_reaper_started(agent: str, interval_seconds: float = 300) -> None:
-    """Start the reaper thread once per process; later calls are no-ops."""
+def ensure_reaper_started(agent: str, interval_seconds: float = 300, *, run: Callable) -> None:
+    """Start the reaper thread once per process, on the ``run`` endpoint; later calls are no-ops."""
     global _thread
     with _lock:
         if _thread is not None and _thread.is_alive():
             return
         _stop.clear()
-        _thread = threading.Thread(target=_loop, args=(agent, interval_seconds, _stop),
+        _thread = threading.Thread(target=_loop, args=(agent, interval_seconds, _stop, run),
                                    name="container-runner-reaper", daemon=True)
         _thread.start()
 

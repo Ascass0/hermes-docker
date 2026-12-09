@@ -18,7 +18,7 @@ from tools.container_runner import registry
 from tools.container_runner.capacity import CapacityProvider
 from tools.container_runner.contract import Contract
 from tools.container_runner.docker_args import NAME_PREFIX, WORKDIR, build_run_args
-from tools.container_runner.docker_cli import DockerUnavailable, run_bounded, run_docker
+from tools.container_runner.docker_cli import DockerUnavailable, docker_runner, run_bounded
 from tools.container_runner.labels import build_labels, new_sandbox_id
 from tools.container_runner.verify import verify_container
 
@@ -45,7 +45,7 @@ class Sandbox:
     """A verified, running task container. ``destroy`` is idempotent and closes it for good."""
 
     def __init__(self, container_id: str, sandbox_id: str, *, permit: Any, capacity: CapacityProvider,
-                 task_id: str = "", run: Run = run_docker, drain_timeout: float = DRAIN_TIMEOUT_SECONDS):
+                 task_id: str = "", run: Run, drain_timeout: float = DRAIN_TIMEOUT_SECONDS):
         self.container_id = container_id
         self.sandbox_id = sandbox_id
         self.task_id = task_id
@@ -138,8 +138,9 @@ def remove_container(run: Run, sandbox_id: str) -> bool:
 
 
 def create_sandbox(contract: Contract, *, agent: str, subagent: str, task_id: str,
-                   capacity: CapacityProvider, uid: int, gid: int, run: Run = run_docker) -> Sandbox:
+                   capacity: CapacityProvider, uid: int, gid: int, run: Run | None = None) -> Sandbox:
     """Acquire, build, ``docker run``, inspect, verify and register; any failure rolls back (AC-02, AC-08)."""
+    run = run or docker_runner(contract.docker_host)  # ContractError without an endpoint (FM-06)
     sandbox_id = new_sandbox_id()
     try:
         permit = capacity.acquire(agent, contract.engine)

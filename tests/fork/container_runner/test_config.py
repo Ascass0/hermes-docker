@@ -9,6 +9,7 @@ from tools.container_runner import (
 )
 
 DIGEST = "img@sha256:" + "ab" * 32
+HOST = "unix:///run/dockerai/proxy.sock"
 
 
 def _patch_section(monkeypatch, section):
@@ -52,7 +53,7 @@ def test_missing_or_undigested_image_fails(monkeypatch, image):
 
 # unit: tools.container_runner (config)
 def test_valid_digest_builds_closed_contract(monkeypatch):
-    _patch_section(monkeypatch, {"container_runner": {"image": DIGEST}})
+    _patch_section(monkeypatch, {"container_runner": {"image": DIGEST, "docker_host": HOST}})
     c = contract_from_config(load_runner_config())
     assert (c.image, c.network, c.engine, c.runtime) == (DIGEST, "none", "local", "default")
     with pytest.raises(dataclasses.FrozenInstanceError):
@@ -78,7 +79,7 @@ _INVALID_LIMITS = [
 # unit: tools.container_runner (config)
 @pytest.mark.parametrize("key, value", _INVALID_LIMITS)
 def test_invalid_limits_fail_with_a_clear_error(monkeypatch, key, value):
-    _patch_section(monkeypatch, {"container_runner": {"image": DIGEST, key: value}})
+    _patch_section(monkeypatch, {"container_runner": {"image": DIGEST, "docker_host": HOST, key: value}})
     with pytest.raises(ContractError, match=key):
         contract_from_config(load_runner_config())
 
@@ -86,7 +87,7 @@ def test_invalid_limits_fail_with_a_clear_error(monkeypatch, key, value):
 # unit: tools.container_runner (config)
 @pytest.mark.parametrize("memory", ["512m", "1G", "1.5gb", "1024", "64KB"])
 def test_valid_memory_formats_are_accepted(monkeypatch, memory):
-    _patch_section(monkeypatch, {"container_runner": {"image": DIGEST, "memory": memory}})
+    _patch_section(monkeypatch, {"container_runner": {"image": DIGEST, "docker_host": HOST, "memory": memory}})
     assert contract_from_config(load_runner_config()).memory == memory
 
 
@@ -97,3 +98,12 @@ def test_a_non_boolean_flag_fails_loudly_instead_of_disabling_silently(monkeypat
     _patch_section(monkeypatch, {"container_runner": {"enabled": value}})
     with pytest.raises(ConfigError, match="enabled must be true or false"):
         is_enabled()
+
+
+# verifies: F-001/AC-13
+def test_docker_host_has_no_default_and_is_required(monkeypatch):
+    _patch_section(monkeypatch, {"container_runner": {"image": DIGEST}})
+    cfg = load_runner_config()
+    assert cfg["docker_host"] is None
+    with pytest.raises(ContractError, match="docker_host"):
+        contract_from_config(cfg)

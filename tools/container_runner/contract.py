@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+import posixpath
 import re
 from dataclasses import dataclass
 from typing import Any, Mapping
@@ -24,6 +26,36 @@ class Contract:
     network: str = "none"
     engine: str = "local"
     runtime: str = "default"
+    # None only for tests that inject ``run``: the default Docker runner refuses it (FM-06).
+    docker_host: str | None = None
+
+
+_HOST_KEY = "delegation.container_runner.docker_host"
+
+
+def validate_docker_host(value: Any) -> str:
+    """The proxy endpoint: ``unix://<absolute path>``, never the daemon's own socket (ADR-005 decision 1; FM-06).
+
+    The path is also resolved (non-strict ``realpath``), so a symlink to the daemon socket is rejected.
+    Detecting the daemon socket is a heuristic on the name and the resolved path: a daemon socket with
+    another name is not detected. The real barrier is the reference deployment, where only the proxy
+    container mounts the daemon socket (ADR-005 decisions 5 and 6).
+    """
+    if not isinstance(value, str) or not value:
+        raise ContractError(f"{_HOST_KEY} is required: set it to the proxy socket, "
+                            "e.g. unix:///run/dockerai/proxy.sock")
+    if not value.startswith("unix://"):
+        raise ContractError(f"{_HOST_KEY} must be a unix:// socket (tcp, ssh, npipe and fd are not accepted), "
+                            f"got {value!r}")
+    path = value[len("unix://"):]
+    if not path.startswith("/"):
+        raise ContractError(f"{_HOST_KEY} must be unix://<absolute path>, got {value!r}")
+    if ".." in path.split("/"):
+        raise ContractError(f"{_HOST_KEY} must not contain '..', got {value!r}")
+    if any("docker.sock" in candidate for candidate in (posixpath.normpath(path), os.path.realpath(path))):
+        raise ContractError(f"{_HOST_KEY} points at the Docker daemon socket; "
+                            "use the runner proxy socket instead")
+    return value
 
 
 def contract_from_config(cfg: Mapping[str, Any]) -> Contract:
@@ -42,10 +74,12 @@ def contract_from_config(cfg: Mapping[str, Any]) -> Contract:
         value = cfg[key]
         if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
             raise ContractError(f"delegation.container_runner.{key} must be an integer greater than 0")
+    docker_host = validate_docker_host(cfg.get("docker_host"))
     return Contract(
         image=image,
         cpus=cpus,
         memory=memory,
         pids_limit=cfg["pids_limit"],
         timeout_seconds=cfg["timeout_seconds"],
+        docker_host=docker_host,
     )

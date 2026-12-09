@@ -11,6 +11,10 @@ NOW = 1_800_000_000.0
 AGENT = "agent-a"
 
 
+def _unused_run(*args, **kwargs):
+    raise AssertionError("reap_orphans is replaced in this test")
+
+
 def _iso(epoch):
     from datetime import datetime, timezone
     return datetime.fromtimestamp(epoch, timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.123456789Z")
@@ -134,9 +138,9 @@ def test_ensure_reaper_started_is_idempotent_and_stoppable(monkeypatch):
         return []
 
     monkeypatch.setattr(reaper, "reap_orphans", fake_reap)
-    reaper.ensure_reaper_started(AGENT, interval_seconds=3600)
+    reaper.ensure_reaper_started(AGENT, interval_seconds=3600, run=_unused_run)
     first = reaper._thread
-    reaper.ensure_reaper_started(AGENT, interval_seconds=3600)
+    reaper.ensure_reaper_started(AGENT, interval_seconds=3600, run=_unused_run)
     assert reaper._thread is first
     assert called.wait(5)
     reaper.stop_reaper()

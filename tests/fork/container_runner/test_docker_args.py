@@ -135,3 +135,12 @@ def test_runtime_flag_only_when_not_default():
     assert not any(a.startswith("--runtime") for a in _args())
     args = _args(Contract(DIGEST, 1, "1g", 256, 600, runtime="runsc"))
     assert "--runtime=runsc" in args and f"--label={lb.RUNTIME}=runsc" in args
+
+
+# verifies: F-001/AC-14
+def test_check_rejects_a_label_key_with_an_equals_sign():
+    # F-001: "--label=dockerai.agent=x=y" must not pass as the key dockerai.agent (the daemon may store "dockerai.agent=x").
+    args = _args()
+    smuggled = [f"--label={lb.AGENT}=x=y" if a.startswith(f"--label={lb.AGENT}=") else a for a in args]
+    with pytest.raises(da.RunArgsError, match="must not contain '='"):
+        da.check_run_args(smuggled)

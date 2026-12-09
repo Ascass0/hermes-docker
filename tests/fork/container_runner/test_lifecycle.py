@@ -337,7 +337,7 @@ def test_exec_through_real_cli_wrapper_passes_stdin_and_minimal_env(monkeypatch,
     monkeypatch.setenv("OUT", str(out))
     monkeypatch.setattr(docker_cli, "find_docker", lambda: str(fake))
     monkeypatch.setattr(docker_cli, "_ENV_KEYS", (*docker_cli._ENV_KEYS, "OUT"))
-    sandbox = Sandbox(CONTAINER_ID, "d" * 32, permit=None, capacity=FakeCapacity())
+    sandbox = Sandbox(CONTAINER_ID, "d" * 32, permit=None, capacity=FakeCapacity(), run=docker_cli.run_docker)
     assert sandbox.exec(["cat"], timeout=10).stdout == ""
     assert sandbox.exec(["cat"], stdin="payload", timeout=10).stdout == "payload"
     assert (tmp_path / "seen.args").read_text().split()[:3] == ["exec", "-i", "--workdir=/work"]

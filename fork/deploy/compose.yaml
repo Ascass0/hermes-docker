@@ -1,0 +1,37 @@
+# Reference deployment of the Docker socket proxy (F-001 AC-13, ADR-005).
+# Only `socket-proxy` mounts the daemon socket; the agent reaches Docker through proxy.sock.
+name: dockerai
+services:
+  socket-proxy:
+    build:
+      context: ../..
+      dockerfile: fork/docker/socket-proxy.Dockerfile
+    image: dockerai-socket-proxy:dev
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    group_add: ["${DOCKER_GID:?set DOCKER_GID to the group id of the daemon socket}"]
+    tmpfs: ["/tmp:size=16m,mode=1777"]
+    # 64 connection threads plus the relay threads fit well under these limits.
+    pids_limit: 256
+    mem_limit: 256m
+    command: ["--listen", "/run/dockerai/proxy.sock", "--upstream", "/var/run/docker-upstream.sock"]
+    volumes:
+      - ${DOCKER_SOCKET:-/var/run/docker.sock}:/var/run/docker-upstream.sock
+      - dockerai-proxy:/run/dockerai
+    restart: unless-stopped
+
+  agent:
+    image: ${HERMES_IMAGE:?set HERMES_IMAGE to the Hermes agent image}
+    depends_on:
+      socket-proxy:
+        condition: service_healthy
+    # proxy.sock is 0660 of the proxy group (10001); write access is needed to connect, so no :ro.
+    group_add: ["10001"]
+    volumes:
+      - dockerai-proxy:/run/dockerai
+    # Agent config: delegation.container_runner.docker_host: unix:///run/dockerai/proxy.sock
+
+volumes:
+  dockerai-proxy:

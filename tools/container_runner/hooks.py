@@ -111,6 +111,7 @@ def _create(policy: "ChildPolicy", contract: "Contract", task_id: str) -> _Bindi
 def _activate(binding: _Binding, contract: "Contract") -> None:
     """Start the reaper and route the child's terminal to its sandbox."""
     from tools.container_runner.docker_args import WORKDIR
+    from tools.container_runner.docker_cli import docker_runner
     from tools.container_runner.policy import BACKEND_NAME
     from tools.container_runner.reaper import ensure_reaper_started
     from tools.container_runner.sandbox import ContainerEnvironment
@@ -118,7 +119,7 @@ def _activate(binding: _Binding, contract: "Contract") -> None:
     from tools.terminal_tool import register_task_env_overrides
     from tools.terminal_tool_config import home_profile_name
 
-    ensure_reaper_started(home_profile_name())
+    ensure_reaper_started(home_profile_name(), run=docker_runner(contract.docker_host))
     binding.policy.bind(ContainerEnvironment(binding.sandbox, timeout=contract.timeout_seconds, owns_sandbox=False))
     # An env_type override gives the child its own terminal cache key instead of the parent's alias.
     register_task_env_overrides(binding.task_id, {"env_type": BACKEND_NAME, "cwd": WORKDIR})

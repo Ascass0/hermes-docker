@@ -1,9 +1,9 @@
 # F-001 · Runner de contenedores efímeros por tarea
 
-- Estado: aprobada
+- Estado: implementada
 - Fecha: 2026-12-03
 - Formato: compacto
-- ADRs: ADR-004
+- ADRs: ADR-004, ADR-005
 - Sustituye a: —
 - Seguridad: datos sensibles (secretos del agente), acceso al daemon de Docker, aislamiento entre tareas
 
@@ -61,7 +61,7 @@ Requisitos del contenedor:
 | `dockerai.runtime` | runtime OCI con el que corre (F-010) |
 
 - Reaper: al arrancar y de forma periódica, elimina los contenedores con `dockerai.managed=1` cuyo agente no tenga esa tarea activa; recorre todos los engines del catálogo (F-010). Reutiliza el reaper de huérfanos de upstream donde sea posible.
-- Acceso a Docker: a través de un proxy del socket que solo permite las operaciones necesarias; nunca con el socket montado.
+- Acceso a Docker: el runner llega al daemon solo por el endpoint del proxy del socket (`delegation.container_runner.docker_host`), que solo permite las operaciones de esta spec; nunca con el socket montado ([ADR-005](../producto/ADR-005-el-runner-solo-llega-a-docker-por-un-proxy-propio-del-socket.md)).
 - Imágenes, montajes y flags los construye el runner desde el contrato; el modelo no puede influir en ellos.
 
 ## Modos de fallo
@@ -75,6 +75,7 @@ Todos fallan cerrado: la tarea devuelve error, no se crea nada y no hay alternat
 | FM-03 | La política de terminal del agente no se puede resolver | Error de la tarea, sin contenedor | AC-09 |
 | FM-04 | El subagente iría enrutado a otro perfil, cuya política de terminal sustituiría a la del runner | Error de la tarea, sin contenedor | AC-09 |
 | FM-05 | Un timeout deja vivo el hilo del subagente | Se elimina el contenedor; el hilo no puede recrearlo ni ejecutar en el entorno del agente | AC-10 |
+| FM-06 | El endpoint de Docker falta, apunta al socket del daemon en lugar de al proxy o el proxy no responde | Error de la tarea, sin contenedor | AC-13 |
 
 ## Criterios de aceptación
 
@@ -90,7 +91,8 @@ Todos fallan cerrado: la tarea devuelve error, no se crea nada y no hay alternat
 - **AC-10** [SEG]: CUANDO una tarea supera su timeout, el runner DEBE eliminar el contenedor e impedir que el hilo del subagente lo recree o ejecute en el entorno del agente.
 - **AC-11**: CUANDO se crea el contenedor, su PID 1 DEBE ser un init y no DEBEN quedar procesos `<defunct>`.
 - **AC-12**: CUANDO el reaper se ejecuta, DEBE eliminar en todos los engines los contenedores `dockerai.managed=1` sin tarea activa en su agente.
-- **AC-13** [SEG]: El contenedor del agente DEBE acceder a Docker solo a través del proxy del socket, nunca con el socket montado.
+- **AC-13** [SEG]: SI `delegation.container_runner.docker_host` falta, apunta al socket del daemon o el proxy no responde, ENTONCES el runner DEBE fallar la tarea sin crear contenedor; y el despliegue de referencia NO DEBE montar el socket en el agente ni en el sandbox.
+- **AC-14** [SEG]: CUANDO el proxy recibe una operación fuera de la lista permitida (crear un contenedor privilegiado o con binds, `exec` o `rm` en un contenedor no gestionado, `images/create`), DEBE rechazarla con 403 sin llegar al daemon.
 
 ## Notas
 
@@ -103,13 +105,14 @@ Todos fallan cerrado: la tarea devuelve error, no se crea nada y no hay alternat
 | AC-06 | Red |
 | AC-11 | Zombis (el prototipo solo comprueba el init) |
 | AC-12 | Reaper |
+| AC-13, AC-14 | Proxy del socket |
 
 - Validación: el prototipo confirmó que bastan dos enganches en el cierre y la creación del hijo, sin tocar el bucle de delegación. También mostró que el backend Docker de upstream añade montajes, variables y sondas que la configuración no controla ([informe de validación](../validation-report.md#5-prototipo-mínimo-paso-3), sección 5).
 - Extensión propuesta (borrador, no cambia esta spec hasta aprobarse): etiqueta `dockerai.engagement` ([F-013](F-013-engagements.md)) y pasarela de egreso previa al sandbox con red `controlled`, que cambia la comprobación de red de `docker inspect` ([F-011](F-011-red-con-egreso-controlado.md)).
 
 ### Primera entrega (sin F-002, F-006, F-007 ni F-010)
 
-- Cubre AC-01 a AC-12. AC-13 (proxy del socket) va en un plan aparte: F-001 no pasa a `implementada` hasta cerrarlo. El runner nunca monta el socket.
+- Cubre AC-01 a AC-12. AC-13 y AC-14 (proxy del socket) van en la «Segunda entrega», que cierra F-001 y la pasa a `implementada`. El runner nunca monta el socket.
 - Backend: propio, derivado de `BaseEnvironment` ([ADR-004](../producto/ADR-004-el-sandbox-por-tarea-es-un-backend-propio-del-fork.md)), con `create_sandbox`, `Sandbox.exec` y `Sandbox.destroy`; el listado de gestionados vive en el reaper. No se crea `ExecutionBackend` (lo introduce F-010) ni un gancho de artefactos (lo introduce F-006).
 - Contrato transitorio, hasta que F-002 lo sustituya: `delegation.container_runner.image` (por digest `@sha256:<64 hex>`, una imagen para todos los tipos) y valores por defecto fijos, todos configurables bajo `delegation.container_runner.*`:
 
@@ -134,3 +137,12 @@ Todos fallan cerrado: la tarea devuelve error, no se crea nada y no hay alternat
 - La salida de `docker exec` tiene tope (8 MiB) y se marca como truncada si lo supera.
 - Si el proceso termina a mitad de una delegación, el contenedor sobrevive hasta que el reaper del siguiente proceso lo elimine.
 - Dentro del sandbox se omiten las aprobaciones de comandos peligrosos, como en el backend Docker de upstream: la frontera es el aislamiento del contenedor.
+
+### Segunda entrega (proxy del socket)
+
+- Cubre AC-13, AC-14 y FM-06, según [ADR-005](../producto/ADR-005-el-runner-solo-llega-a-docker-por-un-proxy-propio-del-socket.md): proxy propio en `tools/container_runner/socket_proxy/`, socket Unix en un volumen compartido y despliegue de referencia en `fork/deploy/compose.yaml`.
+- Operaciones permitidas (API de Docker, prefijo de versión normalizado): `HEAD /_ping`, `GET /version`, `GET /images/<ref>/json`, `POST /containers/create` (cuerpo validado con las reglas de `check_run_args`), `POST /containers/<id>/wait?condition=next-exit`, `POST /containers/<id>/start`, `GET /containers/<id>/json`, `GET /containers/json` con filtro de etiqueta, `POST /containers/<id>/exec`, `POST /exec/<id>/start`, `GET /exec/<id>/json` y `DELETE /containers/<id>?force=1`. Las operaciones sobre un contenedor existente solo valen para `dockerai.managed=1`.
+- Fuera de esta entrega: volúmenes (F-006), allowlist de imágenes MCP (F-005), `--network container:` (F-011) y el canal de control (F-013); cada una amplía la lista en su spec.
+- La pertenencia solo comprueba `dockerai.managed=1`, no el agente: se asume un proxy por agente.
+- `HostConfig.Runtime` se rechaza (clave desconocida) hasta que F-010 amplíe la política.
+- Antes de un `create`, el proxy deniega imágenes con `VOLUME` y cuenta los contenedores gestionados con un tope fijo (64).
