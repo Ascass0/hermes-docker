@@ -279,5 +279,7 @@ def test_reference_deployment_mounts_the_socket_only_in_the_proxy():
     holders = [name for name, svc in services.items()
                if any("docker.sock" in str(v.get("source")) for v in svc.get("volumes") or [])]
     assert holders == ["socket-proxy"]
+    proxy = services["socket-proxy"]
+    assert proxy.get("pids_limit") and proxy.get("mem_limit")  # bounded even if its client is hostile
     # The proxy socket is 0660 of group 10001: the agent needs that group to connect.
     assert "10001" in [str(gid) for gid in services["agent"].get("group_add") or []]

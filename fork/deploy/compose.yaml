@@ -13,6 +13,9 @@ services:
     security_opt: ["no-new-privileges:true"]
     group_add: ["${DOCKER_GID:?set DOCKER_GID to the group id of the daemon socket}"]
     tmpfs: ["/tmp:size=16m,mode=1777"]
+    # 64 connection threads plus the relay threads fit well under these limits.
+    pids_limit: 256
+    mem_limit: 256m
     command: ["--listen", "/run/dockerai/proxy.sock", "--upstream", "/var/run/docker-upstream.sock"]
     volumes:
       - ${DOCKER_SOCKET:-/var/run/docker.sock}:/var/run/docker-upstream.sock
