@@ -8,6 +8,7 @@ ownership lookups the policy needs.
 from __future__ import annotations
 
 import functools
+import json
 import logging
 import os
 import re
@@ -18,18 +19,18 @@ import threading
 import time
 import uuid
 from dataclasses import dataclass
-from typing import Callable
+from typing import Any, Callable, NamedTuple
 
-from tools.container_runner.socket_proxy.daemon import DaemonUnavailable, Ownership, connect, read_response_head
+from tools.container_runner.socket_proxy.daemon import (DAEMON_UNREACHABLE, CreateChecks, DaemonUnavailable, Ownership,
+                                                        connect, read_response_head)
 from tools.container_runner.socket_proxy.policy import decide
 from tools.container_runner.socket_proxy.pump import relay
 from tools.container_runner.socket_proxy.request import HttpError, Request, error_response, read_request, \
     upstream_request
-from tools.container_runner.socket_proxy.routes import owned_exec_id
+from tools.container_runner.socket_proxy.routes import CREATE_RE, EXEC_START_RE, WAIT_RE, owned_exec_id
 
 log = logging.getLogger("container_runner.socket_proxy")
 
-DAEMON_UNREACHABLE = "docker daemon is unreachable"
 INTERNAL_ERROR = "internal proxy error"
 OWNERSHIP_FAILED = "ownership check failed"
 _LOG_PATH_RE = re.compile(r"/[A-Za-z0-9._@:/-]{0,255}")
@@ -57,6 +58,13 @@ class ProxySettings:
     max_connections: int = 64
     header_timeout: float = 10.0
     daemon_timeout: float = 10.0
+
+
+class _Client(NamedTuple):
+    """What ``socketserver`` carries as ``client_address``: the peer address plus the correlation ID."""
+
+    cid: str
+    address: Any
 
 
 @dataclass
@@ -90,6 +98,7 @@ class SocketProxyServer(socketserver.ThreadingUnixStreamServer):
         validate_settings(settings)
         self.settings = settings
         self._ownership = Ownership(settings.upstream_path, settings.daemon_timeout)
+        self._create_checks = CreateChecks(settings.upstream_path, settings.daemon_timeout)
         self._slots = threading.BoundedSemaphore(settings.max_connections)
         self._active: set[socket.socket] = set()
         self._active_lock = threading.Lock()
@@ -105,13 +114,13 @@ class SocketProxyServer(socketserver.ThreadingUnixStreamServer):
         """Give the connection its correlation ID, then start its thread or answer 503 at the limit."""
         cid = uuid.uuid4().hex[:12]
         if not self._slots.acquire(blocking=False):
-            _send_quietly(request, error_response(503, "too many connections"))
             log.warning("socket proxy cid=%s connection refused, limit of %d reached", cid,
                         self.settings.max_connections)
+            _send_quietly(request, error_response(503, "too many connections"))
             _close_lingering(request, _REFUSED_LINGER_S)
             return
         try:
-            super().process_request(request, (cid, client_address))
+            super().process_request(request, _Client(cid, client_address))
         except BaseException:
             self._slots.release()
             raise
@@ -127,12 +136,12 @@ class SocketProxyServer(socketserver.ThreadingUnixStreamServer):
         """Close the client connection after reading what it still sends, so it can read the answer."""
         _close_lingering(request, _LINGER_S)
 
-    def finish_request(self, request, client_address) -> None:
+    def finish_request(self, request, client_address: _Client) -> None:
         """Serve the single request of a connection; ``client_address`` carries its correlation ID."""
         with self._active_lock:
             self._active.add(request)
         try:
-            self._handle(request, client_address[0])
+            self._handle(request, client_address.cid)
         finally:
             with self._active_lock:
                 self._active.discard(request)
@@ -165,7 +174,7 @@ class SocketProxyServer(socketserver.ThreadingUnixStreamServer):
                 _send_quietly(client, error_response(status, reason, head_only=method == "HEAD"))
                 return
             outcome.decision, outcome.reason = "allow", reason
-            self._forward(client, request, outcome)
+            self._forward(client, request, outcome, cid)
         except HttpError as exc:
             outcome.status, outcome.reason = exc.status, exc.reason
             _send_quietly(client, error_response(exc.status, exc.reason))
@@ -194,6 +203,12 @@ class SocketProxyServer(socketserver.ThreadingUnixStreamServer):
             exec_id = owned_exec_id(request.path)
             if exec_id and not _owned(functools.partial(self._ownership.exec_is_managed, cid=cid), exec_id):
                 return 403, "exec does not belong to a managed container"
+            if CREATE_RE.fullmatch(request.path):
+                # The body passed the policy, so it is a JSON object with a digest-pinned Image.
+                image = json.loads(request.body or b"{}")["Image"]
+                denied = self._create_checks.deny_reason(image, cid=cid)
+                if denied:
+                    return 403, denied
             return 200, decision.reason
         except DaemonUnavailable:
             return 502, DAEMON_UNREACHABLE
@@ -202,24 +217,39 @@ class SocketProxyServer(socketserver.ThreadingUnixStreamServer):
                         exc_info=exc.__cause__)
             return 403, OWNERSHIP_FAILED
 
-    def _forward(self, client: socket.socket, request: Request, outcome: _Outcome) -> None:
+    def _forward(self, client: socket.socket, request: Request, outcome: _Outcome, cid: str) -> None:
+        """Relay the daemon's answer; only exec start and wait may stay silent without limit (see pump.py)."""
+        unbounded = bool(EXEC_START_RE.fullmatch(request.path) or WAIT_RE.fullmatch(request.path))
+        timeout = self.settings.daemon_timeout
         try:
-            upstream = connect(self.settings.upstream_path, self.settings.daemon_timeout)
+            upstream = connect(self.settings.upstream_path, timeout)
         except DaemonUnavailable:
-            outcome.decision, outcome.status, outcome.reason = "error", 502, DAEMON_UNREACHABLE
-            _send_quietly(client, error_response(502, DAEMON_UNREACHABLE))
+            _fail(client, outcome, DAEMON_UNREACHABLE)
             return
         with upstream:
             try:
                 upstream.sendall(upstream_request(request))
-                status, initial = (read_response_head(upstream, self.settings.daemon_timeout)
-                                   if request.upgrade else (None, b""))
-            except OSError:
-                outcome.decision, outcome.status, outcome.reason = "error", 502, DAEMON_UNREACHABLE
-                _send_quietly(client, error_response(502, DAEMON_UNREACHABLE))
+                status, initial = (read_response_head(upstream, timeout)
+                                   if request.upgrade or not unbounded else (None, b""))
+            except OSError as exc:
+                log.warning("socket proxy cid=%s daemon did not answer: %s", cid, type(exc).__name__)
+                _fail(client, outcome, DAEMON_UNREACHABLE)
+                return
+            if (request.upgrade or not unbounded) and not initial:
+                log.warning("socket proxy cid=%s daemon closed the connection without answering", cid)
+                _fail(client, outcome, DAEMON_UNREACHABLE)
                 return
             outcome.status = status if status is not None else "forwarded"
-            relay(client, upstream, interactive=status == 101, initial=initial)
+            if relay(client, upstream, interactive=status == 101, initial=initial,
+                     idle_timeout=None if unbounded else timeout):
+                log.warning("socket proxy cid=%s daemon went idle for %.1fs, connection closed", cid, timeout)
+                outcome.decision, outcome.reason = "error", "daemon went idle"
+
+
+def _fail(client: socket.socket, outcome: _Outcome, reason: str) -> None:
+    """Answer 502 to the client and record it in the outcome."""
+    outcome.decision, outcome.status, outcome.reason = "error", 502, reason
+    _send_quietly(client, error_response(502, reason))
 
 
 def _owned(check: Callable[[str], bool], ref: str) -> bool:

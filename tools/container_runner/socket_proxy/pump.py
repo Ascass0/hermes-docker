@@ -7,6 +7,12 @@ half-close (end of stdin) is propagated as a half-close and the output keeps flo
 
 Telling a half-close from a full close relies on ``POLLHUP`` on ``AF_UNIX`` stream sockets, which
 Linux raises only when both directions are shut down; the proxy listens on a Unix socket only.
+
+Inactivity limit: the server passes ``idle_timeout`` (its ``daemon_timeout``) for every answer except
+``POST /exec/<id>/start`` and ``POST /containers/<id>/wait``, whose daemon side legitimately stays
+silent for as long as the command or the container runs. Those two are bounded by the client (the
+runner kills its ``docker`` process on timeout, which closes the relay), by ``destroy`` (removing the
+container ends both streams) and by the server's connection limit.
 """
 
 from __future__ import annotations
@@ -40,14 +46,17 @@ class _Link:
                 pass  # already shut down or reset by the peer: nothing left to close
 
 
-def relay(client: socket.socket, upstream: socket.socket, *, interactive: bool, initial: bytes = b"") -> None:
+def relay(client: socket.socket, upstream: socket.socket, *, interactive: bool, initial: bytes = b"",
+          idle_timeout: float | None = None) -> bool:
     """Send ``initial`` and the daemon's bytes to the client until either side ends.
 
     With ``interactive`` (hijacked ``exec`` stream after ``101``) the client's bytes go to the daemon;
-    otherwise any client byte ends the connection, since the request was already fully read.
+    otherwise any client byte ends the connection, since the request was already fully read. With
+    ``idle_timeout`` a daemon silent for that long ends the relay; returns True in that case.
     """
-    for sock in (client, upstream):
-        sock.settimeout(None)
+    client.settimeout(None)
+    upstream.settimeout(idle_timeout)
+    timed_out = False
     link = _Link(client, upstream)
     worker = threading.Thread(target=_client_to_daemon, args=(client, upstream, link, interactive),
                               name="socket-proxy-pump", daemon=True)
@@ -56,11 +65,14 @@ def relay(client: socket.socket, upstream: socket.socket, *, interactive: bool, 
         if initial:
             client.sendall(initial)
         _daemon_to_client(upstream, client)
+    except TimeoutError:
+        timed_out = True  # only the daemon socket has a timeout
     except OSError:
         pass  # the peer went away: the shutdown below ends the other direction
     finally:
         link.close()
         worker.join(_JOIN_TIMEOUT_S)
+    return timed_out
 
 
 def _daemon_to_client(upstream: socket.socket, client: socket.socket) -> None:

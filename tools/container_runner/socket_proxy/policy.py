@@ -5,8 +5,8 @@ container is managed, is injected by the caller. Anything not recognised is deni
 reasons never echo request content.
 
 The ``MAX_*`` constants are safety ceilings of the proxy, not the contract: the runner's own limits
-are far lower (``config.py``); the ceilings only stop a client that bypasses the runner from voiding
-the PIDs, memory and CPU limits with huge values.
+are lower (``config.py``); the ceilings only stop a client that bypasses the runner from voiding the
+PIDs, memory and CPU limits with huge values.
 """
 
 from __future__ import annotations
@@ -19,14 +19,14 @@ from urllib.parse import parse_qsl
 
 from tools.container_runner.contract import DIGEST_RE
 from tools.container_runner.docker_args import NAME_PREFIX, RunArgsError, check_run_args
-from tools.container_runner.labels import MANAGED, SANDBOX_ID
+from tools.container_runner.labels import MANAGED, REQUIRED_LABELS, SANDBOX_ID
 from tools.container_runner.socket_proxy.routes import (HEX64, MAX_BODY_BYTES, VERSION_LIKE_RE, VERSION_RE,
                                                         exec_path)
 from tools.container_runner.verify import TMPFS_TARGETS
 
 MAX_PIDS_LIMIT = 4096
-MAX_MEMORY_BYTES = 64 * 1024**3
-MAX_NANO_CPUS = 64 * 10**9
+MAX_MEMORY_BYTES = 16 * 1024**3
+MAX_NANO_CPUS = 16 * 10**9
 
 _SAFE_PATH_RE = re.compile(r"/[A-Za-z0-9._@:/-]+")
 _SAFE_QUERY_RE = re.compile(r"[A-Za-z0-9._~%=&-]*")
@@ -88,6 +88,10 @@ class Decision:
 
 
 IsManaged = Callable[[str], bool]
+# Common signature of the route handlers: path match, parsed query, body (b"" if none) and the
+# ownership lookup. Not every handler needs every argument; the table keeps them uniform.
+Handler = Callable[[re.Match[str], Mapping[str, str], bytes, IsManaged], Decision]
+_LABEL_FORBIDDEN = ("=", "\n", "\r", "\x00")
 
 
 class _Denied(Exception):
@@ -254,6 +258,7 @@ def _create(match: re.Match[str], query: Mapping[str, str], body: bytes, is_mana
     # Only "none": "", "default" and "bridge" reach the default bridge, a name joins a user network.
     if host.get("NetworkMode") != "none":
         raise _Denied("network must be none")
+    _check_create_labels(config)
     image = _text(config, "Image")
     # check_run_args would parse a leading "-" as an option and name it in its message (no body echo).
     if image.startswith("-") or not DIGEST_RE.fullmatch(image):
@@ -262,12 +267,19 @@ def _create(match: re.Match[str], query: Mapping[str, str], body: bytes, is_mana
         check_run_args(_run_vector(query["name"], config, host))
     except RunArgsError as exc:
         raise _Denied(f"create body rejected: {exc}") from exc
-    sandbox_id = config["Labels"].get(SANDBOX_ID)
-    if sandbox_id is None:
-        raise _Denied("the sandbox id label is missing")
-    if query["name"] != f"{NAME_PREFIX}{sandbox_id}":
+    if query["name"] != f"{NAME_PREFIX}{config['Labels'][SANDBOX_ID]}":
         raise _Denied("container name does not match the sandbox id label")
     return Decision(True, "create")
+
+
+def _check_create_labels(config: Mapping[str, Any]) -> None:
+    """Exact label set on the dict itself: a key such as ``dockerai.agent=x`` would read as another key
+    once flattened into ``--label=k=v`` (F-001 AC-14)."""
+    labels = _text_map(config, "Labels")
+    if any(char in item for pair in labels.items() for item in pair for char in _LABEL_FORBIDDEN):
+        raise _Denied("labels must not contain '=', line breaks or NUL")
+    if set(labels) != set(REQUIRED_LABELS):
+        raise _Denied("labels must be exactly the F-001 lifecycle set")
 
 
 def _exec_create(match: re.Match[str], query: Mapping[str, str], body: bytes, is_managed: IsManaged) -> Decision:
@@ -324,11 +336,8 @@ def _list_containers(match: re.Match[str], query: Mapping[str, str], body: bytes
         raise _Denied("query is not allowed")
     if "filters" not in query:
         raise _Denied(f"the {_MANAGED_FILTER} label filter is required")
-    try:
-        filters = json.loads(query["filters"])
-    except ValueError as exc:
-        raise _Denied("filters must be JSON") from exc
-    labels = filters.get("label") if isinstance(filters, dict) and set(filters) == {"label"} else None
+    filters = _json_object(query["filters"].encode("utf-8"))
+    labels = filters.get("label") if set(filters) == {"label"} else None
     if not isinstance(labels, dict) or not all(value is True for value in labels.values()):
         raise _Denied("only label filters are allowed")
     if _MANAGED_FILTER not in labels:
@@ -336,7 +345,7 @@ def _list_containers(match: re.Match[str], query: Mapping[str, str], body: bytes
     return Decision(True, "list managed containers")
 
 
-def _container_op(name: str, expected_query: Mapping[str, str] | None = None) -> Callable[..., Decision]:
+def _container_op(name: str, expected_query: Mapping[str, str] | None = None) -> Handler:
     def handler(match: re.Match[str], query: Mapping[str, str], body: bytes, is_managed: IsManaged) -> Decision:
         _exact_query(query, expected_query)
         _no_body(body)
@@ -346,7 +355,7 @@ def _container_op(name: str, expected_query: Mapping[str, str] | None = None) ->
     return handler
 
 
-def _plain(name: str) -> Callable[..., Decision]:
+def _plain(name: str) -> Handler:
     def handler(match: re.Match[str], query: Mapping[str, str], body: bytes, is_managed: IsManaged) -> Decision:
         _exact_query(query)
         _no_body(body)
@@ -364,7 +373,7 @@ def _image_inspect(match: re.Match[str], query: Mapping[str, str], body: bytes, 
 
 
 _CONTAINER = f"/containers/(?P<ref>{_CONTAINER_RE.pattern})"
-_ROUTES: tuple[tuple[str, re.Pattern[str], Callable[..., Decision]], ...] = (
+_ROUTES: tuple[tuple[str, re.Pattern[str], Handler], ...] = (
     ("HEAD", re.compile(r"/_ping"), _plain("ping")),
     ("GET", re.compile(r"/version"), _plain("version")),
     ("GET", re.compile(r"/images/(?P<ref>.+)/json"), _image_inspect),
@@ -379,5 +388,5 @@ _ROUTES: tuple[tuple[str, re.Pattern[str], Callable[..., Decision]], ...] = (
     ("GET", re.compile(exec_path("json")), _plain("exec inspect")),
 )
 
-__all__ = ["MAX_BODY_BYTES", "MAX_MEMORY_BYTES", "MAX_NANO_CPUS", "MAX_PIDS_LIMIT", "Decision", "IsManaged",
+__all__ = ["MAX_BODY_BYTES", "MAX_MEMORY_BYTES", "MAX_NANO_CPUS", "MAX_PIDS_LIMIT", "Decision", "Handler", "IsManaged",
            "decide"]

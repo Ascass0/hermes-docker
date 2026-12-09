@@ -131,7 +131,7 @@ def _check_options(flags: set[str], values: dict[str, list[str]]) -> None:
 def _check_tmpfs(specs: list[str]) -> None:
     """Exactly the options ``build_run_args`` emits: no exec/suid/dev, a bounded size, a non-root owner.
 
-    The socket proxy applies this to untrusted create bodies too (ADR-005 decision 3).
+    The socket proxy applies this to untrusted create bodies too (ADR-005 decision 4).
     """
     targets = sorted(spec.split(":", 1)[0] for spec in specs)
     if targets != sorted(["/tmp", WORKDIR]):
@@ -145,6 +145,10 @@ def _check_tmpfs(specs: list[str]) -> None:
 
 
 def _check_labels(specs: list[str]) -> None:
+    # A second "=" makes the key ambiguous: "k=x=y" reads here as key "k", but Docker may store "k=x"
+    # (a create body with the key "dockerai.agent=x" would pass as "dockerai.agent"; F-001 AC-14).
+    if any(spec.count("=") != 1 for spec in specs):
+        raise RunArgsError("label keys and values must not contain '='")
     labels = dict(spec.partition("=")[::2] for spec in specs)
     if len(labels) != len(specs) or set(labels) != set(REQUIRED_LABELS):
         raise RunArgsError("labels must be exactly the F-001 lifecycle set")

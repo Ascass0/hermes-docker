@@ -122,7 +122,9 @@ def test_allowed_create_reaches_the_daemon_as_a_canonical_request(env):
     target = f"/v1.54/containers/create?name={NAME}"
     response = env.exchange(_post(target, _create_body(), extra="X-Smuggle: 1\r\nAccept-Encoding: gzip\r\n"))
     assert _status(response) == 200
-    assert env.daemon.requests == [_canonical(target, _create_body())]
+    lookups = env.daemon.request_lines()[:2]
+    assert lookups[0].startswith("GET /images/") and lookups[1].startswith("GET /containers/json?all=1&filters=")
+    assert env.daemon.requests[2:] == [_canonical(target, _create_body())]
 
 
 # verifies: F-001/AC-14

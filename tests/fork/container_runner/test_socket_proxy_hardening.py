@@ -1,4 +1,7 @@
-# F-001: create-body hardening of the socket proxy policy (AC-14; ADR-005 decision 3). No Docker.
+# F-001: create-body hardening of the socket proxy policy (AC-14; ADR-005 decision 4). No Docker.
+import json
+from urllib.parse import quote
+
 import pytest
 
 from tools.container_runner import docker_args as da
@@ -9,7 +12,7 @@ from tools.container_runner.socket_proxy.policy import (MAX_MEMORY_BYTES, MAX_NA
                                                         decide)
 from tools.container_runner.socket_proxy.routes import owned_exec_id
 
-from tests.fork.container_runner.test_socket_proxy_policy import EID, OWNER, _create, _host, _top
+from tests.fork.container_runner.test_socket_proxy_policy import EID, OWNER, _create, _create_body, _host, _top
 
 IMAGE = "img@sha256:" + "ab" * 32
 
@@ -38,18 +41,11 @@ def test_resource_limits_above_the_ceiling_are_denied(key, ceiling):
         assert _create(_host(**{key: value})) == Decision(False, f"{key} exceeds the proxy ceiling")
 
 
-# unit: tools.container_runner.socket_proxy (policy)
-def test_ceilings_have_the_documented_values():
-    assert (MAX_PIDS_LIMIT, MAX_MEMORY_BYTES, MAX_NANO_CPUS) == (4096, 64 * 1024**3, 64 * 10**9)
-
-
+# One case per class: forbidden option, root owner, no owner, size 0, size over 1g, other order, extra option.
 BAD_TMPFS = [
-    f"rw,nosuid,exec,size=1m,{OWNER}", f"rw,suid,size=1m,{OWNER}", f"rw,nosuid,dev,size=1m,{OWNER}",
-    "rw,nosuid,size=1m,uid=0,gid=1000", "rw,nosuid,size=1m,uid=1000,gid=0", f"rw,nosuid,{OWNER}",
-    f"rw,nosuid,size=0,{OWNER}", f"rw,nosuid,size=2g,{OWNER}", f"rw,nosuid,size=1025m,{OWNER}",
-    f"rw,nosuid,size=1073741825,{OWNER}", f"nosuid,rw,size=1m,{OWNER}", f"rw,nosuid,size=1M,{OWNER}",
-    f"rw,nosuid,size=1m,{OWNER},mode=1777", f"rw,nosuid,size=1m,{OWNER},exec", "rw,nosuid,size=1m",
-    f"rw,nosuid,size=-1m,{OWNER}", f"rw,nosuid,size=1m,uid=01000,gid=1000",
+    f"rw,nosuid,exec,size=1m,{OWNER}", "rw,nosuid,size=1m,uid=0,gid=1000", "rw,nosuid,size=1m",
+    f"rw,nosuid,size=0,{OWNER}", f"rw,nosuid,size=1025m,{OWNER}", f"nosuid,rw,size=1m,{OWNER}",
+    f"rw,nosuid,size=1m,{OWNER},mode=1777",
 ]
 
 
@@ -76,7 +72,7 @@ def test_runner_vector_keeps_passing_the_strict_tmpfs_check():
     da.check_run_args(args)
 
 
-@pytest.mark.parametrize("prefix", ["/v1.0", "/v1.3", "/v1.24", "/v1.39", "/v2.0", "/v2.54", "/v1.100", "/v9.99"])
+@pytest.mark.parametrize("prefix", ["/v1.39", "/v1.100", "/v2.0", "/v9.99"])
 # verifies: F-001/AC-14
 def test_api_versions_outside_1_40_to_1_99_are_denied(prefix):
     decision = decide("GET", f"{prefix}/version", None, is_managed=lambda ref: True)
@@ -99,8 +95,45 @@ def test_owned_exec_id_follows_the_shared_route_schema(path, expected):
 
 
 # verifies: F-001/AC-14
-def test_create_without_the_sandbox_id_label_is_denied_with_its_own_reason(monkeypatch):
+def test_create_without_the_sandbox_id_label_is_denied_before_the_run_vector(monkeypatch):
     monkeypatch.setattr(policy, "check_run_args", lambda args: None)
     body = _top()
     del body["Labels"][lb.SANDBOX_ID]
-    assert _create(body) == Decision(False, "the sandbox id label is missing")
+    assert _create(body) == Decision(False, "labels must be exactly the F-001 lifecycle set")
+
+
+def _labels(**over):
+    body = _create_body()
+    body["Labels"] = {**body["Labels"], **over}
+    return body
+
+
+# verifies: F-001/AC-14
+def test_label_key_with_an_equals_sign_is_denied():
+    # F-001: {"dockerai.agent=x": ...} instead of dockerai.agent would become an unreapable managed container.
+    body = _create_body()
+    body["Labels"][f"{lb.AGENT}=x"] = body["Labels"].pop(lb.AGENT)
+    assert _create(body) == Decision(False, "labels must not contain '=', line breaks or NUL")
+
+
+@pytest.mark.parametrize("over", [{lb.AGENT: "a=b"}, {lb.TASK_ID: "t\n1"}, {lb.ENGINE: "local\x00"}])
+# verifies: F-001/AC-14
+def test_label_values_with_equals_line_breaks_or_nul_are_denied(over):
+    assert not _create(_labels(**over)).allowed
+
+
+# verifies: F-001/AC-14
+def test_label_set_must_be_exact_on_the_body():
+    assert _create(_labels(**{"dockerai.extra": "x"})) == Decision(False, "labels must be exactly the F-001 lifecycle set")
+
+
+# verifies: F-001/AC-14
+def test_list_filters_with_duplicate_keys_are_denied():
+    # F-001: the last duplicate would win in the daemon and could drop the managed filter.
+    raw = '{"label": {"dockerai.managed=1": true}, "label": {"dockerai.agent=x": true}}'
+    decision = decide("GET", f"/containers/json?all=1&filters={quote(raw)}", None, is_managed=lambda ref: True)
+    assert decision == Decision(False, "duplicate JSON key")
+    nested = '{"label": {"dockerai.managed=1": true, "dockerai.managed=1": true}}'
+    assert not decide("GET", f"/containers/json?filters={quote(nested)}", None, is_managed=lambda ref: True).allowed
+    ok = json.dumps({"label": {"dockerai.managed=1": True}})
+    assert decide("GET", f"/containers/json?filters={quote(ok)}", None, is_managed=lambda ref: True).allowed

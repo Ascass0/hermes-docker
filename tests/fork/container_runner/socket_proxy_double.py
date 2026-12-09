@@ -26,6 +26,8 @@ class FakeDaemon:
         self.managed = {CID, NAME}
         self.execs = {EID: CID, OTHER_EID: UNMANAGED}
         self.on_upgrade = on_upgrade
+        self.image_volumes = None  # Config.Volumes of every image
+        self.managed_count = 0  # managed containers listed by GET /containers/json
         self.hangup = threading.Event()
         self._lock = threading.Lock()
         self._listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
@@ -65,6 +67,10 @@ class FakeDaemon:
 
     def _route(self, conn, method, path):
         parts = path.strip("/").split("/")
+        if method == "GET" and parts[0] == "images" and parts[-1] == "json":
+            return _respond(conn, 200, {"Config": {"Volumes": self.image_volumes}})
+        if method == "GET" and parts == ["containers", "json"]:
+            return _respond(conn, 200, [{"Id": f"{index:064x}"} for index in range(self.managed_count)])
         if method == "GET" and parts[0] == "containers" and len(parts) == 3:
             labels = {"dockerai.managed": "1"} if parts[1] in self.managed else {}
             exists = parts[1] in self.managed or parts[1] == UNMANAGED
