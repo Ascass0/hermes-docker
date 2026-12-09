@@ -111,8 +111,8 @@ def _create(policy: "ChildPolicy", contract: "Contract", task_id: str) -> _Bindi
 def _activate(binding: _Binding, contract: "Contract") -> None:
     """Start the reaper and route the child's terminal to its sandbox."""
     from tools.container_runner.docker_args import WORKDIR
-    from tools.container_runner.policy import BACKEND_NAME
     from tools.container_runner.docker_cli import docker_runner
+    from tools.container_runner.policy import BACKEND_NAME
     from tools.container_runner.reaper import ensure_reaper_started
     from tools.container_runner.sandbox import ContainerEnvironment
     from tools.terminal_scope import set_terminal_scope

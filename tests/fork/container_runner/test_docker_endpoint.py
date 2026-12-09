@@ -93,9 +93,9 @@ def _spy_run_docker(monkeypatch, docker):
     return hosts
 
 
-def _create_default(contract):
+def _create_default(contract, capacity=None):
     return create_sandbox(contract, agent="default", subagent="s", task_id="t-1",
-                          capacity=FakeCapacity(), uid=1000, gid=1000)
+                          capacity=capacity or FakeCapacity(), uid=1000, gid=1000)
 
 
 # verifies: F-001/AC-13
@@ -144,3 +144,37 @@ def test_reaper_loop_uses_the_injected_endpoint(monkeypatch):
     finally:
         reaper.stop_reaper()
     assert seen == [runner] and seen[0].keywords == {"host": HOST}
+
+
+# verifies: F-001/FM-06
+def test_symlink_to_the_daemon_socket_is_rejected(tmp_path):
+    for target in ("/var/run/docker.sock", str(tmp_path / "docker.sock")):
+        link = tmp_path / f"proxy-{len(target)}.sock"
+        link.symlink_to(target)
+        with pytest.raises(ContractError, match="daemon socket"):
+            validate_docker_host(f"unix://{link}")
+
+
+# verifies: F-001/AC-13
+def test_endpoint_resolving_elsewhere_is_accepted(tmp_path):
+    real = tmp_path / "real-proxy.sock"
+    link = tmp_path / "proxy.sock"
+    link.symlink_to(real)
+    assert validate_docker_host(f"unix://{link}") == f"unix://{link}"
+
+
+@pytest.mark.parametrize("host", [None, ""])
+# verifies: F-001/FM-06
+def test_docker_runner_without_an_endpoint_fails_closed(host):
+    with pytest.raises(ContractError, match=KEY):
+        docker_cli.docker_runner(host)
+
+
+# verifies: F-001/FM-06
+def test_create_sandbox_without_an_endpoint_fails_before_acquiring_anything(monkeypatch):
+    called = []
+    monkeypatch.setattr(docker_cli, "run_docker", lambda *a, **k: called.append(a))
+    capacity = FakeCapacity()
+    with pytest.raises(ContractError, match=KEY):
+        _create_default(Contract(DIGEST, 1, "1g", 256, 600), capacity=capacity)
+    assert called == [] and capacity.acquired == []

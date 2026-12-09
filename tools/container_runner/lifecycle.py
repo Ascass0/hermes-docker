@@ -140,7 +140,7 @@ def remove_container(run: Run, sandbox_id: str) -> bool:
 def create_sandbox(contract: Contract, *, agent: str, subagent: str, task_id: str,
                    capacity: CapacityProvider, uid: int, gid: int, run: Run | None = None) -> Sandbox:
     """Acquire, build, ``docker run``, inspect, verify and register; any failure rolls back (AC-02, AC-08)."""
-    run = run or docker_runner(contract.docker_host)
+    run = run or docker_runner(contract.docker_host)  # ContractError without an endpoint (FM-06)
     sandbox_id = new_sandbox_id()
     try:
         permit = capacity.acquire(agent, contract.engine)

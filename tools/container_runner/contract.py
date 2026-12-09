@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-import re
+import os
 import posixpath
+import re
 from dataclasses import dataclass
 from typing import Any, Mapping
 
@@ -25,7 +26,7 @@ class Contract:
     network: str = "none"
     engine: str = "local"
     runtime: str = "default"
-    # None only for direct construction in tests/evals: the CLI then inherits the environment.
+    # None only for tests that inject ``run``: the default Docker runner refuses it (FM-06).
     docker_host: str | None = None
 
 
@@ -33,18 +34,24 @@ _HOST_KEY = "delegation.container_runner.docker_host"
 
 
 def validate_docker_host(value: Any) -> str:
-    """The proxy endpoint: ``unix://<absolute path>`` and never the daemon's own socket (ADR-005, decision 5; FM-06)."""
+    """The proxy endpoint: ``unix://<absolute path>``, never the daemon's own socket (ADR-005 decision 5; FM-06).
+
+    The path is also resolved (non-strict ``realpath``), so a symlink to the daemon socket is rejected.
+    """
     if not isinstance(value, str) or not value:
-        raise ContractError(f"{_HOST_KEY} is required: set it to the proxy socket, e.g. unix:///run/dockerai/proxy.sock")
+        raise ContractError(f"{_HOST_KEY} is required: set it to the proxy socket, "
+                            "e.g. unix:///run/dockerai/proxy.sock")
     if not value.startswith("unix://"):
-        raise ContractError(f"{_HOST_KEY} must be a unix:// socket (tcp, ssh, npipe and fd are not accepted), got {value!r}")
+        raise ContractError(f"{_HOST_KEY} must be a unix:// socket (tcp, ssh, npipe and fd are not accepted), "
+                            f"got {value!r}")
     path = value[len("unix://"):]
     if not path.startswith("/"):
         raise ContractError(f"{_HOST_KEY} must be unix://<absolute path>, got {value!r}")
     if ".." in path.split("/"):
         raise ContractError(f"{_HOST_KEY} must not contain '..', got {value!r}")
-    if "docker.sock" in posixpath.normpath(path):
-        raise ContractError(f"{_HOST_KEY} points at the Docker daemon socket; use the runner proxy socket instead")
+    if any("docker.sock" in candidate for candidate in (posixpath.normpath(path), os.path.realpath(path))):
+        raise ContractError(f"{_HOST_KEY} points at the Docker daemon socket; "
+                            "use the runner proxy socket instead")
     return value
 
 

@@ -11,6 +11,7 @@ import subprocess
 import threading
 from typing import Callable, Sequence
 
+from tools.container_runner.contract import ContractError
 from tools.environments.docker import find_docker
 
 _ENV_KEYS = ("PATH", "HOME", "DOCKER_HOST", "DOCKER_CONTEXT", "DOCKER_CONFIG", "XDG_RUNTIME_DIR")
@@ -44,7 +45,13 @@ def run_docker(args: Sequence[str], *, timeout: float = 60, host: str | None = N
 
 
 def docker_runner(host: str | None) -> Callable[..., subprocess.CompletedProcess]:
-    """``run_docker`` bound to one endpoint (the contract's ``docker_host``)."""
+    """``run_docker`` bound to one endpoint (the contract's ``docker_host``).
+
+    Without an endpoint it raises ``ContractError``: the CLI would otherwise inherit DOCKER_HOST or
+    DOCKER_CONTEXT and could reach the daemon socket directly (FM-06; fail closed).
+    """
+    if not host:
+        raise ContractError("delegation.container_runner.docker_host is required")
     return functools.partial(run_docker, host=host)
 
 
