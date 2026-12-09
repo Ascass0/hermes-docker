@@ -34,9 +34,12 @@ _HOST_KEY = "delegation.container_runner.docker_host"
 
 
 def validate_docker_host(value: Any) -> str:
-    """The proxy endpoint: ``unix://<absolute path>``, never the daemon's own socket (ADR-005 decision 5; FM-06).
+    """The proxy endpoint: ``unix://<absolute path>``, never the daemon's own socket (ADR-005 decision 1; FM-06).
 
     The path is also resolved (non-strict ``realpath``), so a symlink to the daemon socket is rejected.
+    Detecting the daemon socket is a heuristic on the name and the resolved path: a daemon socket with
+    another name is not detected. The real barrier is the reference deployment, where only the proxy
+    container mounts the daemon socket (ADR-005 decisions 5 and 6).
     """
     if not isinstance(value, str) or not value:
         raise ContractError(f"{_HOST_KEY} is required: set it to the proxy socket, "

@@ -25,7 +25,7 @@ def docker_env(host: str | None = None) -> dict[str, str]:
     """The minimal environment the Docker CLI gets, never the agent's secrets.
 
     With ``host`` the endpoint is pinned: ``DOCKER_HOST=<host>`` and no inherited DOCKER_HOST or
-    DOCKER_CONTEXT (ADR-005, decision 5).
+    DOCKER_CONTEXT (ADR-005 decision 1).
     """
     skip = ("DOCKER_HOST", "DOCKER_CONTEXT") if host else ()
     env = {key: os.environ[key] for key in _ENV_KEYS if key in os.environ and key not in skip}

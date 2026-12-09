@@ -17,7 +17,7 @@ from datetime import datetime
 from typing import Callable
 
 from tools.container_runner import labels, registry
-from tools.container_runner.docker_cli import DockerUnavailable, run_docker
+from tools.container_runner.docker_cli import DockerUnavailable
 
 logger = logging.getLogger(__name__)
 
@@ -53,7 +53,7 @@ def _inspect(ids: list[str], run: Callable) -> list[dict]:
         return []
 
 
-def reap_orphans(agent: str, *, grace_seconds: float = 60, run: Callable = run_docker,
+def reap_orphans(agent: str, *, grace_seconds: float = 60, run: Callable,
                  now: Callable[[], float] = time.time) -> list[str]:
     """Remove this agent's orphan runner containers and return the removed ids."""
     agent_label = labels.sanitize_label_value(agent)
@@ -100,7 +100,7 @@ def _loop(agent: str, interval_seconds: float, stop: threading.Event, run: Calla
         stop.wait(interval_seconds)
 
 
-def ensure_reaper_started(agent: str, interval_seconds: float = 300, *, run: Callable = run_docker) -> None:
+def ensure_reaper_started(agent: str, interval_seconds: float = 300, *, run: Callable) -> None:
     """Start the reaper thread once per process, on the ``run`` endpoint; later calls are no-ops."""
     global _thread
     with _lock:

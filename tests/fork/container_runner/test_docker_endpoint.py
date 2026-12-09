@@ -7,9 +7,9 @@ import pytest
 
 from tools.container_runner import Contract, ContractError, contract_from_config, docker_cli, reaper
 from tools.container_runner.contract import validate_docker_host
-from tools.container_runner.lifecycle import SandboxError, create_sandbox
+from tools.container_runner.lifecycle import Sandbox, SandboxError, create_sandbox
 
-from tests.fork.container_runner.test_lifecycle import CONTAINER_ID, DIGEST, FakeCapacity, FakeDocker, _sandbox_id
+from tests.fork.container_runner.test_lifecycle import DIGEST, FakeCapacity, FakeDocker
 
 HOST = "unix:///run/dockerai/proxy.sock"
 BASE = {"image": DIGEST, "cpus": 1, "memory": "1g", "pids_limit": 256, "timeout_seconds": 600}
@@ -178,3 +178,14 @@ def test_create_sandbox_without_an_endpoint_fails_before_acquiring_anything(monk
     with pytest.raises(ContractError, match=KEY):
         _create_default(Contract(DIGEST, 1, "1g", 256, 600), capacity=capacity)
     assert called == [] and capacity.acquired == []
+
+
+# verifies: F-001/FM-06
+def test_reaper_and_sandbox_have_no_default_endpoint():
+    # F-001: a caller that forgets ``run`` fails at once instead of inheriting DOCKER_HOST (ADR-005 decision 1).
+    with pytest.raises(TypeError, match="run"):
+        reaper.reap_orphans("a")
+    with pytest.raises(TypeError, match="run"):
+        reaper.ensure_reaper_started("a", 3600)
+    with pytest.raises(TypeError, match="run"):
+        Sandbox("c" * 64, "d" * 32, permit=None, capacity=FakeCapacity())
