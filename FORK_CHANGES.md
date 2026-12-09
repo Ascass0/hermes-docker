@@ -8,7 +8,7 @@ Formato de cada entrada: ver fork/docs/05-registro-de-divergencias.md
 
 ## F-001 · Runner de contenedores efímeros por tarea
 
-- Estado: en desarrollo (AC-13, proxy del socket, queda fuera de esta entrega)
+- Estado: implementada
 - Flag: delegation.container_runner.enabled (desactivado por defecto)
 - Motivación: upstream comparte el contenedor del padre entre subagentes y solo permite sobreescribir imagen y cwd por tarea; red, etiquetas, runtime y destrucción por tarea no son configurables, así que hace falta código en el bucle de creación y cierre del hijo (con enganches mínimos, ver informe de validación)
 - Origen: propio
@@ -16,12 +16,13 @@ Formato de cada entrada: ver fork/docs/05-registro-de-divergencias.md
   - `tools/delegate_tool_child_run.py` (+4 líneas): un enganche en `_ChildRun.seed_workspace` (`bind_child_sandbox`) y otro en `_ChildRun.cleanup` (`release_child_sandbox`); inertes con el flag desactivado
   - `hermes_cli/config_runtime_keys.py` (+1 línea): la clave `delegation.container_runner` en `CORE_RUNTIME_KEYS`
 - Ficheros nuevos:
-  - paquete `tools/container_runner/` (config, contract, capacity, labels, docker_args, docker_cli, registry, verify, lifecycle, sandbox, policy, hooks, reaper); el backend es propio, derivado de `BaseEnvironment`, y se registra como proveedor de terminal por la interfaz pública de plugins de upstream (`TerminalEnvironmentProvider`); no se modifica ningún `terminal_tool*.py`
+  - paquete `tools/container_runner/` (config, contract, capacity, labels, docker_args, docker_cli, registry, verify, lifecycle, sandbox, policy, hooks, reaper) y subpaquete `socket_proxy/` (policy, server, request, daemon, pump); el backend es propio, derivado de `BaseEnvironment`, y se registra como proveedor de terminal por la interfaz pública de plugins de upstream (`TerminalEnvironmentProvider`); no se modifica ningún `terminal_tool*.py`
+  - `fork/docker/socket-proxy.Dockerfile` y `fork/deploy/` (imagen del proxy y despliegue de referencia: solo el proxy monta el socket del daemon; no se toca ningún fichero de despliegue de upstream)
   - `fork/scripts/fork_evals.sh` (lanzador de los evals con Docker real); el gate `fork/scripts/fork_tests.sh` ya existía y solo se ajusta
 - Tests: `tests/fork/container_runner/`; evals con Docker real en `tests/fork/evals/` (solo con `fork/scripts/fork_evals.sh`)
-- Evals afectados: Ciclo de vida, Aislamiento, Secretos, Red, Reaper, Zombis
+- Evals afectados: Ciclo de vida, Aislamiento, Secretos, Red, Reaper, Zombis, Proxy del socket
 - Riesgo de conflicto con upstream: medio-alto en `tools/delegate_tool_child_run.py` (solo 4 líneas, pero es un fichero muy activo: 38 commits en tres meses, el último en `_ChildRun`) y bajo en `hermes_cli/config_runtime_keys.py` (1 línea en un diccionario); el acoplamiento está en la interfaz de `BaseEnvironment`, que vigila un test de contrato
-- Notas de sincronización: en cada sync, revisar que `_ChildRun.seed_workspace` y `_ChildRun.cleanup` conservan los dos enganches y su orden (el de liberación va antes de parar el heartbeat); que `BaseEnvironment` no cambia firmas ni abstractos (el test de contrato fallará si cambian); que `TerminalEnvironmentProvider` mantiene su interfaz; y que `CORE_RUNTIME_KEYS` conserva la clave
+- Notas de sincronización: en cada sync, revisar que `_ChildRun.seed_workspace` y `_ChildRun.cleanup` conservan los dos enganches y su orden (el de liberación va antes de parar el heartbeat); que `BaseEnvironment` no cambia firmas ni abstractos (el test de contrato fallará si cambian); que `TerminalEnvironmentProvider` mantiene su interfaz; y que `CORE_RUNTIME_KEYS` conserva la clave; el proxy del socket no toca upstream, pero depende de la forma de las llamadas de la CLI `docker` a la Engine API (p. ej. `wait` antes de `start`): si una versión nueva de la CLI añade llamadas, los evals del proxy lo detectan
 
 ## F-002 · Registro de contratos de subagente
 
