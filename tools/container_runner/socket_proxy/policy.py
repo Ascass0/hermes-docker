@@ -3,6 +3,10 @@
 Pure function: request line and body in, ``Decision`` out. The only lookup it needs, whether a
 container is managed, is injected by the caller. Anything not recognised is denied, and denial
 reasons never echo request content.
+
+The ``MAX_*`` constants are safety ceilings of the proxy, not the contract: the runner's own limits
+are far lower (``config.py``); the ceilings only stop a client that bypasses the runner from voiding
+the PIDs, memory and CPU limits with huge values.
 """
 
 from __future__ import annotations
@@ -16,15 +20,17 @@ from urllib.parse import parse_qsl
 from tools.container_runner.contract import DIGEST_RE
 from tools.container_runner.docker_args import NAME_PREFIX, RunArgsError, check_run_args
 from tools.container_runner.labels import MANAGED, SANDBOX_ID
+from tools.container_runner.socket_proxy.routes import (HEX64, MAX_BODY_BYTES, VERSION_LIKE_RE, VERSION_RE,
+                                                        exec_path)
 from tools.container_runner.verify import TMPFS_TARGETS
 
-MAX_BODY_BYTES = 64 * 1024
+MAX_PIDS_LIMIT = 4096
+MAX_MEMORY_BYTES = 64 * 1024**3
+MAX_NANO_CPUS = 64 * 10**9
 
-_VERSION_RE = re.compile(r"/v[0-9]{1,3}\.[0-9]{1,3}(?=/)")
 _SAFE_PATH_RE = re.compile(r"/[A-Za-z0-9._@:/-]+")
 _SAFE_QUERY_RE = re.compile(r"[A-Za-z0-9._~%=&-]*")
-_CONTAINER_RE = re.compile(r"[0-9a-f]{64}|" + re.escape(NAME_PREFIX) + r"[0-9a-f]{32}")
-_HEX64 = r"[0-9a-f]{64}"
+_CONTAINER_RE = re.compile(HEX64 + "|" + re.escape(NAME_PREFIX) + r"[0-9a-f]{32}")
 _MANAGED_FILTER = f"{MANAGED}=1"
 
 # Keys the Docker CLI sends in ``containers/create`` (captured from CLI 29.3.1, API 1.54) whose only
@@ -113,7 +119,9 @@ def decide(method: str, target: str, body: bytes | None, *, is_managed: IsManage
 
 def _split_target(target: str) -> tuple[str, dict[str, str]]:
     raw_path, _, raw_query = target.partition("?")
-    version = _VERSION_RE.match(raw_path)
+    version = VERSION_RE.match(raw_path)
+    if not version and VERSION_LIKE_RE.match(raw_path):
+        raise _Denied("API version is not supported")
     path = raw_path[version.end():] if version else raw_path
     if not _SAFE_PATH_RE.fullmatch(path) or ".." in path:
         raise _Denied("malformed path")
@@ -206,10 +214,12 @@ def _text_map(values: Mapping[str, Any], key: str) -> dict[str, str]:
     return items
 
 
-def _positive(values: Mapping[str, Any], key: str) -> int:
+def _bounded(values: Mapping[str, Any], key: str, ceiling: int) -> int:
     value = values.get(key)
     if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
         raise _Denied(f"{key} must be a positive integer")
+    if value > ceiling:
+        raise _Denied(f"{key} exceeds the proxy ceiling")
     return value
 
 
@@ -223,8 +233,9 @@ def _run_vector(name: str, config: Mapping[str, Any], host: Mapping[str, Any]) -
     args += ["--read-only"] if host.get("ReadonlyRootfs") is True else []
     args += [f"--cap-drop={value}" for value in _texts(host, "CapDrop")]
     args += [f"--security-opt={value}" for value in _texts(host, "SecurityOpt")]
-    args += [f"--pids-limit={_positive(host, 'PidsLimit')}", f"--cpus={_positive(host, 'NanoCpus')}",
-             f"--memory={_positive(host, 'Memory')}", f"--network={_text(host, 'NetworkMode')}",
+    args += [f"--pids-limit={_bounded(host, 'PidsLimit', MAX_PIDS_LIMIT)}",
+             f"--cpus={_bounded(host, 'NanoCpus', MAX_NANO_CPUS)}",
+             f"--memory={_bounded(host, 'Memory', MAX_MEMORY_BYTES)}", f"--network={_text(host, 'NetworkMode')}",
              f"--workdir={_text(config, 'WorkingDir')}", "--pull=never"]
     args += [f"--tmpfs={target}:{options}" for target, options in tmpfs.items()]
     args += [f"--label={key}={value}" for key, value in _text_map(config, "Labels").items()]
@@ -240,6 +251,9 @@ def _create(match: re.Match[str], query: Mapping[str, str], body: bytes, is_mana
         raise _Denied("HostConfig must be an object")
     _check_fixed(config, _CONFIG_FIXED, _CONFIG_VECTOR, "top-level")
     _check_fixed(host, _HOST_FIXED, _HOST_VECTOR, "HostConfig")
+    # Only "none": "", "default" and "bridge" reach the default bridge, a name joins a user network.
+    if host.get("NetworkMode") != "none":
+        raise _Denied("network must be none")
     image = _text(config, "Image")
     # check_run_args would parse a leading "-" as an option and name it in its message (no body echo).
     if image.startswith("-") or not DIGEST_RE.fullmatch(image):
@@ -248,7 +262,10 @@ def _create(match: re.Match[str], query: Mapping[str, str], body: bytes, is_mana
         check_run_args(_run_vector(query["name"], config, host))
     except RunArgsError as exc:
         raise _Denied(f"create body rejected: {exc}") from exc
-    if query["name"] != f"{NAME_PREFIX}{config['Labels'][SANDBOX_ID]}":
+    sandbox_id = config["Labels"].get(SANDBOX_ID)
+    if sandbox_id is None:
+        raise _Denied("the sandbox id label is missing")
+    if query["name"] != f"{NAME_PREFIX}{sandbox_id}":
         raise _Denied("container name does not match the sandbox id label")
     return Decision(True, "create")
 
@@ -256,18 +273,12 @@ def _create(match: re.Match[str], query: Mapping[str, str], body: bytes, is_mana
 def _exec_create(match: re.Match[str], query: Mapping[str, str], body: bytes, is_managed: IsManaged) -> Decision:
     _exact_query(query)
     config = _json_object(body)
-    checks: dict[str, Callable[[Any], bool]] = {
-        "User": lambda v: v in (None, ""), "Privileged": lambda v: v is None or v is False,
-        "Env": lambda v: v is None or v == [], "WorkingDir": lambda v: v is None or isinstance(v, str),
-        "DetachKeys": lambda v: v is None or isinstance(v, str), "ConsoleSize": _console_size,
-        **{key: _optional_bool for key in ("Tty", "AttachStdin", "AttachStdout", "AttachStderr")},
-    }
     for key, value in config.items():
         if key == "Cmd":
             continue
-        if key not in checks:
+        if key not in _EXEC_CHECKS:
             raise _Denied("unknown exec key")
-        if not checks[key](value):
+        if not _EXEC_CHECKS[key](value):
             raise _Denied(f"exec {key} is not allowed")
     if not _exec_command(config.get("Cmd")):
         raise _Denied("Cmd must be a list of strings")
@@ -287,6 +298,14 @@ def _optional_bool(value: Any) -> bool:
 def _console_size(value: Any) -> bool:
     return value is None or (isinstance(value, list) and len(value) == 2
                              and all(isinstance(v, int) and not isinstance(v, bool) and v >= 0 for v in value))
+
+
+_EXEC_CHECKS: dict[str, Callable[[Any], bool]] = {
+    "User": lambda v: v in (None, ""), "Privileged": lambda v: v is None or v is False,
+    "Env": lambda v: v is None or v == [], "WorkingDir": lambda v: v is None or isinstance(v, str),
+    "DetachKeys": lambda v: v is None or isinstance(v, str), "ConsoleSize": _console_size,
+    **{key: _optional_bool for key in ("Tty", "AttachStdin", "AttachStdout", "AttachStderr")},
+}
 
 
 def _exec_start(match: re.Match[str], query: Mapping[str, str], body: bytes, is_managed: IsManaged) -> Decision:
@@ -356,8 +375,9 @@ _ROUTES: tuple[tuple[str, re.Pattern[str], Callable[..., Decision]], ...] = (
     ("GET", re.compile(_CONTAINER + "/json"), _container_op("inspect")),
     ("POST", re.compile(_CONTAINER + "/exec"), _exec_create),
     ("DELETE", re.compile(_CONTAINER), _container_op("remove", {"force": "1"})),
-    ("POST", re.compile(f"/exec/{_HEX64}/start"), _exec_start),
-    ("GET", re.compile(f"/exec/{_HEX64}/json"), _plain("exec inspect")),
+    ("POST", re.compile(exec_path("start")), _exec_start),
+    ("GET", re.compile(exec_path("json")), _plain("exec inspect")),
 )
 
-__all__ = ["MAX_BODY_BYTES", "Decision", "IsManaged", "decide"]
+__all__ = ["MAX_BODY_BYTES", "MAX_MEMORY_BYTES", "MAX_NANO_CPUS", "MAX_PIDS_LIMIT", "Decision", "IsManaged",
+           "decide"]

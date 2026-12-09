@@ -108,7 +108,7 @@ ALLOWED = [
 @pytest.mark.parametrize("method,target,body", ALLOWED)
 # verifies: F-001/AC-14
 def test_inventory_operations_are_allowed(method, target, body):
-    for prefix in ("", "/v1.54", "/v1.24"):
+    for prefix in ("", "/v1.54", "/v1.40", "/v1.99"):
         decision = _call(method, prefix + target, body)
         assert decision.allowed, decision.reason
 

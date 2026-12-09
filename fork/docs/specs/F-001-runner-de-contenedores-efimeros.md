@@ -112,7 +112,7 @@ Todos fallan cerrado: la tarea devuelve error, no se crea nada y no hay alternat
 
 ### Primera entrega (sin F-002, F-006, F-007 ni F-010)
 
-- Cubre AC-01 a AC-12. AC-13 y AC-14 (proxy del socket) van en la «Segunda entrega»: la «Segunda entrega» las cierra y F-001 pasa a `implementada`. El runner nunca monta el socket.
+- Cubre AC-01 a AC-12. AC-13 y AC-14 (proxy del socket) van en la «Segunda entrega», que cierra F-001 y la pasa a `implementada`. El runner nunca monta el socket.
 - Backend: propio, derivado de `BaseEnvironment` ([ADR-004](../producto/ADR-004-el-sandbox-por-tarea-es-un-backend-propio-del-fork.md)), con `create_sandbox`, `Sandbox.exec` y `Sandbox.destroy`; el listado de gestionados vive en el reaper. No se crea `ExecutionBackend` (lo introduce F-010) ni un gancho de artefactos (lo introduce F-006).
 - Contrato transitorio, hasta que F-002 lo sustituya: `delegation.container_runner.image` (por digest `@sha256:<64 hex>`, una imagen para todos los tipos) y valores por defecto fijos, todos configurables bajo `delegation.container_runner.*`:
 

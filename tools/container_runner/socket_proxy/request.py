@@ -13,7 +13,7 @@ import socket
 import time
 from dataclasses import dataclass
 
-from tools.container_runner.socket_proxy.policy import MAX_BODY_BYTES
+from tools.container_runner.socket_proxy.routes import EXEC_START_RE, MAX_BODY_BYTES
 
 MAX_HEAD_BYTES = 16 * 1024
 _RECV_BYTES = 16 * 1024
@@ -24,7 +24,6 @@ _VALUE_RE = re.compile(r"[\x20-\x7e\t]*")
 _HOST_RE = re.compile(r"[A-Za-z0-9.-]{1,253}(?::[0-9]{1,5})?")
 _LENGTH_RE = re.compile(r"[0-9]{1,10}")
 _CHUNK_SIZE_RE = re.compile(rb"[0-9A-Fa-f]{1,8}")
-_EXEC_START_RE = re.compile(r"(?:/v[0-9]{1,3}\.[0-9]{1,3})?/exec/[0-9a-f]{64}/start")
 # Headers that alter framing or body interpretation and that the runner's Docker CLI never sends.
 _REJECTED = frozenset({"expect", "te", "trailer", "content-encoding", "keep-alive", "proxy-connection",
                        "http2-settings"})
@@ -32,8 +31,8 @@ _REJECTED = frozenset({"expect", "te", "trailer", "content-encoding", "keep-aliv
 _SINGLE = frozenset({"host", "user-agent", "content-type", "content-length", "transfer-encoding",
                      "connection", "upgrade"})
 _CONNECTION_TOKENS = frozenset({"close", "keep-alive", "upgrade"})
-_STATUS_TEXT = {400: "Bad Request", 403: "Forbidden", 408: "Request Timeout", 502: "Bad Gateway",
-                503: "Service Unavailable"}
+_STATUS_TEXT = {400: "Bad Request", 403: "Forbidden", 408: "Request Timeout", 500: "Internal Server Error",
+                502: "Bad Gateway", 503: "Service Unavailable"}
 
 
 class HttpError(Exception):
@@ -178,7 +177,7 @@ def _wants_upgrade(headers: dict[str, str], method: str, target: str) -> bool:
         return False
     if upgrade is None or "upgrade" not in tokens or upgrade.lower() != "tcp":
         raise HttpError(400, "malformed upgrade")
-    if method != "POST" or not _EXEC_START_RE.fullmatch(target.partition("?")[0]):
+    if method != "POST" or not EXEC_START_RE.fullmatch(target.partition("?")[0]):
         raise HttpError(400, "upgrade is not allowed for this operation")
     return True
 

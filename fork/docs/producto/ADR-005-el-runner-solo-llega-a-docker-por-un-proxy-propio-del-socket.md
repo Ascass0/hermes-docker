@@ -16,7 +16,7 @@
 1. El runner DEBE llegar a Docker solo por el endpoint de `delegation.container_runner.docker_host`, obligatorio con el flag activo. El CLI DEBE recibir ese endpoint y ningún `DOCKER_CONTEXT`; si falta o apunta al socket del daemon, la tarea DEBE fallar sin crear nada.
 2. El proxy DEBE ser un servicio propio del fork, en `tools/container_runner/socket_proxy/` y solo con la biblioteca estándar de Python, desplegado como contenedor aparte que es el único con el socket del daemon montado.
 3. El proxy DEBE permitir solo las operaciones del inventario y rechazar el resto con 403 sin llegar al daemon. `exec`, `inspect`, `rm` y `start` DEBEN limitarse a contenedores `dockerai.managed=1`; `images/create` DEBE rechazarse.
-4. El proxy DEBE validar el cuerpo de `containers/create` con las reglas de `check_run_args`: sin `Privileged`, binds, montajes ni namespaces del host, `CapDrop=ALL`, imagen por digest y etiquetas `dockerai.*`. DEBE reenviar al daemon exactamente los bytes que validó y fallar cerrado ante lo que no pueda interpretar.
+4. El proxy DEBE validar el cuerpo de `containers/create` con las reglas de `check_run_args`: sin `Privileged`, binds, montajes ni namespaces del host, `CapDrop=ALL`, imagen por digest y etiquetas `dockerai.*`. DEBE reconstruir la petición ascendente desde los campos validados (cabeceras de una lista mínima, cuerpo con los mismos bytes que validó) y fallar cerrado ante lo que no pueda interpretar. Además DEBE exigir `NetworkMode` igual a `none` y topes de recursos y opciones de tmpfs estrictas, porque el cliente del proxy no es de confianza.
 5. El transporte DEBE ser un socket Unix en un volumen compartido con un nombre que no sea `docker.sock`. El proxy NO DEBE escuchar por TCP.
 6. El despliegue de referencia DEBE vivir en `fork/deploy/compose.yaml`, sin tocar los ficheros de upstream, y su imagen DEBE usar una base fijada por digest, un usuario sin privilegios y capacidades mínimas.
 7. La allowlist cubre solo las operaciones de F-001; F-005, F-006, F-010 y F-013 la amplían en sus propias specs.
@@ -33,7 +33,7 @@
 - **+** El único componente con el socket tiene una política mínima y comprobable.
 - **+** Sin dependencias nuevas ni cambios en ficheros de upstream.
 - **−** Un proxy propio hay que mantenerlo; el reenvío de conexiones secuestradas (`exec -i`) es delicado.
-- **riesgo** Una evasión del filtro por reinterpretar la petición distinto al daemon → se reenvían los bytes validados y los evals prueban rechazos con Docker real.
+- **riesgo** Una evasión del filtro por reinterpretar la petición distinto al daemon → se reconstruye la petición con el cuerpo validado y los evals prueban rechazos con Docker real.
 - **riesgo** Cambios de versión de la API → la política normaliza el prefijo `/vX.Y` sin abrir rutas.
 
 ## Impone

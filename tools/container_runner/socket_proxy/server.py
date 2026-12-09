@@ -7,6 +7,7 @@ ownership lookups the policy needs.
 
 from __future__ import annotations
 
+import functools
 import logging
 import os
 import re
@@ -17,17 +18,20 @@ import threading
 import time
 import uuid
 from dataclasses import dataclass
+from typing import Callable
 
 from tools.container_runner.socket_proxy.daemon import DaemonUnavailable, Ownership, connect, read_response_head
 from tools.container_runner.socket_proxy.policy import decide
 from tools.container_runner.socket_proxy.pump import relay
 from tools.container_runner.socket_proxy.request import HttpError, Request, error_response, read_request, \
     upstream_request
+from tools.container_runner.socket_proxy.routes import owned_exec_id
 
 log = logging.getLogger("container_runner.socket_proxy")
 
 DAEMON_UNREACHABLE = "docker daemon is unreachable"
-_EXEC_RE = re.compile(r"(?:/v[0-9]{1,3}\.[0-9]{1,3})?/exec/(?P<id>[0-9a-f]{64})/(?:start|json)")
+INTERNAL_ERROR = "internal proxy error"
+OWNERSHIP_FAILED = "ownership check failed"
 _LOG_PATH_RE = re.compile(r"/[A-Za-z0-9._@:/-]{0,255}")
 _SEND_TIMEOUT_S = 5.0
 _LINGER_S = 1.0
@@ -37,6 +41,10 @@ _LINGER_MAX_BYTES = 1024 * 1024
 
 class ProxyConfigError(ValueError):
     """Invalid proxy settings or listen path (fail fast at start-up)."""
+
+
+class _OwnershipFailed(Exception):
+    """An ownership lookup failed for a reason other than an unreachable daemon (the cause is chained)."""
 
 
 @dataclass(frozen=True)
@@ -94,14 +102,16 @@ class SocketProxyServer(socketserver.ThreadingUnixStreamServer):
         os.chmod(self.settings.listen_path, self.settings.mode)
 
     def process_request(self, request, client_address) -> None:
-        """Start a connection thread, or answer 503 when the connection limit is reached."""
+        """Give the connection its correlation ID, then start its thread or answer 503 at the limit."""
+        cid = uuid.uuid4().hex[:12]
         if not self._slots.acquire(blocking=False):
             _send_quietly(request, error_response(503, "too many connections"))
-            log.warning("socket proxy: connection refused, limit of %d reached", self.settings.max_connections)
+            log.warning("socket proxy cid=%s connection refused, limit of %d reached", cid,
+                        self.settings.max_connections)
             _close_lingering(request, _REFUSED_LINGER_S)
             return
         try:
-            super().process_request(request, client_address)
+            super().process_request(request, (cid, client_address))
         except BaseException:
             self._slots.release()
             raise
@@ -118,11 +128,11 @@ class SocketProxyServer(socketserver.ThreadingUnixStreamServer):
         _close_lingering(request, _LINGER_S)
 
     def finish_request(self, request, client_address) -> None:
-        """Serve the single request of a connection."""
+        """Serve the single request of a connection; ``client_address`` carries its correlation ID."""
         with self._active_lock:
             self._active.add(request)
         try:
-            self._handle(request)
+            self._handle(request, client_address[0])
         finally:
             with self._active_lock:
                 self._active.discard(request)
@@ -143,13 +153,13 @@ class SocketProxyServer(socketserver.ThreadingUnixStreamServer):
         except FileNotFoundError:
             pass
 
-    def _handle(self, client: socket.socket) -> None:
-        cid, started, outcome = uuid.uuid4().hex[:12], time.monotonic(), _Outcome()
+    def _handle(self, client: socket.socket, cid: str) -> None:
+        started, outcome = time.monotonic(), _Outcome()
         method, target = "-", ""
         try:
             request = read_request(client, self.settings.header_timeout)
             method, target = request.method, request.target
-            status, reason = self._authorize(request)
+            status, reason = self._authorize(request, cid)
             if status != 200:
                 outcome.status, outcome.reason = status, reason
                 _send_quietly(client, error_response(status, reason, head_only=method == "HEAD"))
@@ -161,26 +171,36 @@ class SocketProxyServer(socketserver.ThreadingUnixStreamServer):
             _send_quietly(client, error_response(exc.status, exc.reason))
         except OSError as exc:
             outcome.decision, outcome.reason = "error", f"client connection failed: {type(exc).__name__}"
+        except Exception:  # boundary: a proxy bug answers 500 and never reaches the daemon
+            log.exception("socket proxy cid=%s internal error", cid)
+            outcome.decision, outcome.status, outcome.reason = "error", 500, INTERNAL_ERROR
+            _send_quietly(client, error_response(500, INTERNAL_ERROR))
         finally:
             log.info("socket proxy cid=%s method=%s path=%s decision=%s status=%s reason=%s duration_ms=%d",
                      cid, method, _log_path(target), outcome.decision, outcome.status, outcome.reason,
                      (time.monotonic() - started) * 1000)
 
-    def _authorize(self, request: Request) -> tuple[int, str]:
-        """Policy decision plus the exec ownership check the policy leaves to the proxy."""
+    def _authorize(self, request: Request, cid: str) -> tuple[int, str]:
+        """Policy decision plus the exec ownership check the policy leaves to the proxy.
+
+        Ownership lookup failures deny (403, ADR-005 decision 3); any other exception is a proxy bug
+        and propagates to the 500 boundary of ``_handle``.
+        """
+        is_managed = functools.partial(_owned, functools.partial(self._ownership.is_managed, cid=cid))
         try:
-            decision = decide(request.method, request.target, request.body, is_managed=self._ownership.is_managed)
+            decision = decide(request.method, request.target, request.body, is_managed=is_managed)
             if not decision.allowed:
                 return 403, decision.reason
-            exec_ref = _EXEC_RE.fullmatch(request.path)
-            if exec_ref and not self._ownership.exec_is_managed(exec_ref["id"]):
+            exec_id = owned_exec_id(request.path)
+            if exec_id and not _owned(functools.partial(self._ownership.exec_is_managed, cid=cid), exec_id):
                 return 403, "exec does not belong to a managed container"
             return 200, decision.reason
         except DaemonUnavailable:
             return 502, DAEMON_UNREACHABLE
-        except Exception as exc:  # boundary: a failing ownership lookup denies (ADR-005 decision 3)
-            log.warning("socket proxy: ownership check failed: %s", type(exc).__name__)
-            return 403, "ownership check failed"
+        except _OwnershipFailed as exc:
+            log.warning("socket proxy cid=%s %s: %s", cid, OWNERSHIP_FAILED, type(exc.__cause__).__name__,
+                        exc_info=exc.__cause__)
+            return 403, OWNERSHIP_FAILED
 
     def _forward(self, client: socket.socket, request: Request, outcome: _Outcome) -> None:
         try:
@@ -200,6 +220,16 @@ class SocketProxyServer(socketserver.ThreadingUnixStreamServer):
                 return
             outcome.status = status if status is not None else "forwarded"
             relay(client, upstream, interactive=status == 101, initial=initial)
+
+
+def _owned(check: Callable[[str], bool], ref: str) -> bool:
+    """Run one ownership lookup; any failure but an unreachable daemon becomes ``_OwnershipFailed``."""
+    try:
+        return check(ref)
+    except DaemonUnavailable:
+        raise
+    except Exception as exc:  # boundary: a failing ownership lookup denies (ADR-005 decision 3)
+        raise _OwnershipFailed() from exc
 
 
 def _remove_stale_socket(path: str) -> None:
