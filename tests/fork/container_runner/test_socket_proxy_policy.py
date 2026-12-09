@@ -348,6 +348,16 @@ def test_exec_create_rejects_unsafe_bodies(over):
 
 
 # verifies: F-001/AC-14
+def test_exec_create_allows_multiline_commands_but_not_nul():
+    # Found by the real-Docker evals: the terminal backend sends "exec 2>&1\n<command>" to bash -c.
+    body = _exec_body()
+    body["Cmd"] = ["bash", "-c", "exec 2>&1\npwd\techo hi"]
+    assert _call("POST", f"/containers/{NAME}/exec", _encode(body)).allowed
+    body["Cmd"] = ["bash", "-c", "echo\u0000hi"]
+    assert not _call("POST", f"/containers/{NAME}/exec", _encode(body)).allowed
+
+
+# verifies: F-001/AC-14
 def test_exec_create_needs_cmd_and_json():
     body = _exec_body()
     del body["Cmd"]

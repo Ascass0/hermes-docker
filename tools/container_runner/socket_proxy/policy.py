@@ -269,10 +269,15 @@ def _exec_create(match: re.Match[str], query: Mapping[str, str], body: bytes, is
             raise _Denied("unknown exec key")
         if not checks[key](value):
             raise _Denied(f"exec {key} is not allowed")
-    if not _texts(config, "Cmd"):
+    if not _exec_command(config.get("Cmd")):
         raise _Denied("Cmd must be a list of strings")
     _managed(match["ref"], is_managed)
     return Decision(True, "exec create")
+
+
+def _exec_command(value: Any) -> bool:
+    """A non-empty list of strings; unlike create-time values, tool commands legitimately hold newlines."""
+    return isinstance(value, list) and bool(value) and all(isinstance(v, str) and "\x00" not in v for v in value)
 
 
 def _optional_bool(value: Any) -> bool:
