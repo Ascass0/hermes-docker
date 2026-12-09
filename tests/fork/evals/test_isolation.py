@@ -3,10 +3,10 @@ from tests.fork.evals.helpers import inspect_container, new_sandbox, sh
 # F-001: tasks do not share files.
 
 
-def test_two_tasks_get_distinct_containers_without_shared_files(eval_image):
+def test_two_tasks_get_distinct_containers_without_shared_files(eval_image, socket_proxy):
     # verifies: F-001/AC-04
-    first = new_sandbox(eval_image, task_id="iso-a")
-    second = new_sandbox(eval_image, task_id="iso-b")
+    first = new_sandbox(eval_image, docker_host=socket_proxy, task_id="iso-a")
+    second = new_sandbox(eval_image, docker_host=socket_proxy, task_id="iso-b")
     try:
         assert first.container_id != second.container_id
         assert sh(first, "echo secret-a > /work/only-a.txt && cat /work/only-a.txt").stdout.strip() == "secret-a"

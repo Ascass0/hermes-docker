@@ -10,9 +10,9 @@ from tools.container_runner.sandbox import ContainerEnvironment
 # F-001: real Docker evals of the sandbox lifecycle.
 
 
-def test_container_exists_with_digest_labels_and_hardening(eval_image):
+def test_container_exists_with_digest_labels_and_hardening(eval_image, socket_proxy):
     # verifies: F-001/AC-02
-    sandbox = new_sandbox(eval_image, task_id="lifecycle-inspect")
+    sandbox = new_sandbox(eval_image, docker_host=socket_proxy, task_id="lifecycle-inspect")
     try:
         info = inspect_container(sandbox.container_id)
         assert info["State"]["Running"] is True
@@ -39,10 +39,10 @@ def test_container_exists_with_digest_labels_and_hardening(eval_image):
         sandbox.destroy()
 
 
-def test_container_removed_and_permit_released_after_success(eval_image):
+def test_container_removed_and_permit_released_after_success(eval_image, socket_proxy):
     # verifies: F-001/AC-03
     capacity = CountingCapacity()
-    sandbox = new_sandbox(eval_image, task_id="lifecycle-ok", capacity=capacity)
+    sandbox = new_sandbox(eval_image, docker_host=socket_proxy, task_id="lifecycle-ok", capacity=capacity)
     assert container_exists(sandbox)
     assert sh(sandbox, "echo ok").stdout.strip() == "ok"
     sandbox.destroy()
@@ -52,10 +52,10 @@ def test_container_removed_and_permit_released_after_success(eval_image):
     assert capacity.released == 1
 
 
-def test_container_removed_after_tool_error(eval_image):
+def test_container_removed_after_tool_error(eval_image, socket_proxy):
     # verifies: F-001/AC-03
     capacity = CountingCapacity()
-    sandbox = new_sandbox(eval_image, task_id="lifecycle-error", capacity=capacity)
+    sandbox = new_sandbox(eval_image, docker_host=socket_proxy, task_id="lifecycle-error", capacity=capacity)
     try:
         assert sh(sandbox, "exit 7").returncode == 7
     finally:
@@ -64,10 +64,10 @@ def test_container_removed_after_tool_error(eval_image):
     assert capacity.released == 1
 
 
-def test_container_removed_after_exec_timeout(eval_image):
+def test_container_removed_after_exec_timeout(eval_image, socket_proxy):
     # verifies: F-001/AC-03
     capacity = CountingCapacity()
-    sandbox = new_sandbox(eval_image, task_id="lifecycle-timeout", capacity=capacity)
+    sandbox = new_sandbox(eval_image, docker_host=socket_proxy, task_id="lifecycle-timeout", capacity=capacity)
     try:
         with pytest.raises(SandboxError, match="timed out"):
             sh(sandbox, "sleep 60", timeout=1)
@@ -77,10 +77,10 @@ def test_container_removed_after_exec_timeout(eval_image):
     assert capacity.released == 1
 
 
-def test_container_removed_after_cancellation(eval_image):
+def test_container_removed_after_cancellation(eval_image, socket_proxy):
     # verifies: F-001/AC-03
     capacity = CountingCapacity()
-    sandbox = new_sandbox(eval_image, task_id="lifecycle-cancel", capacity=capacity)
+    sandbox = new_sandbox(eval_image, docker_host=socket_proxy, task_id="lifecycle-cancel", capacity=capacity)
     with pytest.raises(asyncio.CancelledError):
         try:
             sh(sandbox, "true")
@@ -91,9 +91,9 @@ def test_container_removed_after_cancellation(eval_image):
     assert capacity.released == 1
 
 
-def test_container_environment_runs_inside_and_cleanup_removes(eval_image):
+def test_container_environment_runs_inside_and_cleanup_removes(eval_image, socket_proxy):
     # verifies: F-001/AC-02, F-001/AC-03
-    sandbox = new_sandbox(eval_image, task_id="lifecycle-env")
+    sandbox = new_sandbox(eval_image, docker_host=socket_proxy, task_id="lifecycle-env")
     env = ContainerEnvironment(sandbox, timeout=30)
     try:
         result = env.execute("pwd; id -u; echo data > note.txt; cat note.txt")

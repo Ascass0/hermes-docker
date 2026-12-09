@@ -10,6 +10,7 @@ import subprocess
 import pytest
 
 from tests.fork.evals.helpers import EVAL_LABEL, docker
+from tests.fork.evals.proxy_harness import PROXY_LABEL, ProxyUnavailable, start_proxy, stop_proxy
 from tools.container_runner.contract import DIGEST_RE
 
 FALLBACK_IMAGE = "debian:bookworm-slim"
@@ -48,9 +49,9 @@ def _digest_ref(image: str) -> str | None:
 
 
 def _has_bash_and_sleep(ref: str) -> bool:
-    result = docker("run", "--rm", "--pull=never", "--entrypoint", "bash", ref, "-c", "command -v sleep",
-                    timeout=120)
-    return result.returncode == 0
+    """bash is present and the image's own entrypoint passes ``sleep`` through (the runner runs ``sleep infinity``)."""
+    shell = docker("run", "--rm", "--pull=never", "--entrypoint", "bash", ref, "-c", "command -v sleep", timeout=120)
+    return shell.returncode == 0 and docker("run", "--rm", "--pull=never", ref, "sleep", "0", timeout=120).returncode == 0
 
 
 def _find_local_image() -> str | None:
@@ -82,6 +83,17 @@ def eval_image() -> str:
     pytest.skip("no local image with a RepoDigest and bash, and the fallback pull failed")
 
 
+@pytest.fixture(scope="session")
+def socket_proxy() -> str:
+    """``docker_host`` of a real socket proxy in front of the host daemon; every runner eval goes through it."""
+    try:
+        handle = start_proxy()
+    except ProxyUnavailable as exc:
+        pytest.skip(f"no usable socket proxy for the evals: {exc}")
+    yield handle.docker_host
+    stop_proxy(handle)
+
+
 @pytest.fixture(scope="session", autouse=True)
 def _no_eval_containers_left():
     yield
@@ -91,4 +103,8 @@ def _no_eval_containers_left():
     if ids:
         docker("rm", "-f", *ids)
     left = docker("ps", "-a", "-q", "--filter", "label=dockerai.managed=1", "--filter", EVAL_LABEL).stdout.split()
+    proxies = docker("ps", "-a", "-q", "--filter", PROXY_LABEL).stdout.split()
+    if proxies:
+        docker("rm", "-f", *proxies)
     assert not left, f"eval containers left behind: {left}"
+    assert not proxies, f"eval proxy containers left behind: {proxies}"

@@ -6,9 +6,9 @@ SPAWN = "for i in 1 2 3; do sh -c 'sleep 300 & echo $!'; done"
 ZOMBIES = "grep -l '^State:.*Z' /proc/[0-9]*/status 2>/dev/null; true"
 
 
-def test_init_is_pid_one_and_no_defunct_after_killing_children(eval_image):
+def test_init_is_pid_one_and_no_defunct_after_killing_children(eval_image, socket_proxy):
     # verifies: F-001/AC-11
-    sandbox = new_sandbox(eval_image, task_id="zombies")
+    sandbox = new_sandbox(eval_image, docker_host=socket_proxy, task_id="zombies")
     try:
         assert inspect_container(sandbox.container_id)["HostConfig"]["Init"] is True
         assert sh(sandbox, "cat /proc/1/comm").stdout.strip() not in ("sleep", "bash", "sh")

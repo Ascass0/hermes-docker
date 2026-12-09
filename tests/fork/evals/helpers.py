@@ -18,6 +18,8 @@ EVAL_LABEL = f"label=dockerai.agent={EVAL_AGENT}"
 POLL_SECONDS = 10
 
 
+# Harness vs runner: `docker()` and the inspect/exists helpers talk straight to the daemon. They are the
+# observers of the evals and never run the runner's operations; the runner itself only gets `docker_host`.
 def docker(*args: str, timeout: float = 60) -> subprocess.CompletedProcess:
     return subprocess.run(["docker", *args], capture_output=True, text=True, timeout=timeout, check=False)
 
@@ -61,9 +63,9 @@ class CountingCapacity(AlwaysGrant):
         self.released += 1
 
 
-def new_sandbox(image: str, *, task_id: str = "eval-task", agent: str = EVAL_AGENT,
+def new_sandbox(image: str, *, docker_host: str, task_id: str = "eval-task", agent: str = EVAL_AGENT,
                 capacity=None, **contract_overrides) -> Sandbox:
-    return create_sandbox(make_contract(image, **contract_overrides), agent=agent, subagent="default",
+    return create_sandbox(make_contract(image, docker_host=docker_host, **contract_overrides), agent=agent, subagent="default",
                           task_id=task_id, capacity=capacity or AlwaysGrant(),
                           uid=os.getuid(), gid=os.getgid())
 
