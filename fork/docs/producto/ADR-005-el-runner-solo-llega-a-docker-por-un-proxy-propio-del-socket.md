@@ -9,7 +9,7 @@
 
 - AC-13 de F-001 exige que el contenedor del agente acceda a Docker solo por un proxy del socket, nunca con el socket montado ([spec](../specs/F-001-runner-de-contenedores-efimeros.md)). La primera entrega no lo cubre: el runner hereda `DOCKER_HOST` del entorno y el fork no tiene despliegue propio.
 - Quien llega al daemon controla el host: un `containers/create` con `Privileged` o con bind de `/` equivale a root. Filtrar solo por método y ruta no basta, y F-005 (AC-05) ya exige rechazar imágenes fuera de una allowlist, que requiere leer el cuerpo.
-- Inventario de la API que usa el runner con Docker real: `_ping`, `version`, `containers/create`, `start`, `json`, `exec` (create, start secuestrado con `Upgrade: tcp`, json), `DELETE containers?force=1`, `containers/json` filtrado por etiqueta e `images/<ref>/json`.
+- Inventario de la API que usa el runner con Docker real: `_ping`, `version`, `containers/create`, `wait?condition=next-exit` (el CLI lo llama antes de `start` en `docker run -d`), `start`, `json`, `exec` (create, start secuestrado con `Upgrade: tcp`, json), `DELETE containers?force=1`, `containers/json` filtrado por etiqueta e `images/<ref>/json`.
 
 ## Decisión
 
