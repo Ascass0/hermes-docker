@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import posixpath
 from dataclasses import dataclass
 from typing import Any, Mapping
 
@@ -24,6 +25,27 @@ class Contract:
     network: str = "none"
     engine: str = "local"
     runtime: str = "default"
+    # None only for direct construction in tests/evals: the CLI then inherits the environment.
+    docker_host: str | None = None
+
+
+_HOST_KEY = "delegation.container_runner.docker_host"
+
+
+def validate_docker_host(value: Any) -> str:
+    """The proxy endpoint: ``unix://<absolute path>`` and never the daemon's own socket (ADR-005, decision 5; FM-06)."""
+    if not isinstance(value, str) or not value:
+        raise ContractError(f"{_HOST_KEY} is required: set it to the proxy socket, e.g. unix:///run/dockerai/proxy.sock")
+    if not value.startswith("unix://"):
+        raise ContractError(f"{_HOST_KEY} must be a unix:// socket (tcp, ssh, npipe and fd are not accepted), got {value!r}")
+    path = value[len("unix://"):]
+    if not path.startswith("/"):
+        raise ContractError(f"{_HOST_KEY} must be unix://<absolute path>, got {value!r}")
+    if ".." in path.split("/"):
+        raise ContractError(f"{_HOST_KEY} must not contain '..', got {value!r}")
+    if "docker.sock" in posixpath.normpath(path):
+        raise ContractError(f"{_HOST_KEY} points at the Docker daemon socket; use the runner proxy socket instead")
+    return value
 
 
 def contract_from_config(cfg: Mapping[str, Any]) -> Contract:
@@ -42,10 +64,12 @@ def contract_from_config(cfg: Mapping[str, Any]) -> Contract:
         value = cfg[key]
         if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
             raise ContractError(f"delegation.container_runner.{key} must be an integer greater than 0")
+    docker_host = validate_docker_host(cfg.get("docker_host"))
     return Contract(
         image=image,
         cpus=cpus,
         memory=memory,
         pids_limit=cfg["pids_limit"],
         timeout_seconds=cfg["timeout_seconds"],
+        docker_host=docker_host,
     )

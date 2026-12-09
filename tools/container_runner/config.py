@@ -7,6 +7,7 @@ from typing import Any
 DEFAULTS: dict[str, Any] = {
     "enabled": False,
     "image": None,
+    "docker_host": None,
     "cpus": 1,
     "memory": "1g",
     "pids_limit": 256,

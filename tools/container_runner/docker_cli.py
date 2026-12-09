@@ -5,6 +5,7 @@ The CLI process gets a minimal environment: it needs to find the daemon, not the
 
 from __future__ import annotations
 
+import functools
 import os
 import subprocess
 import threading
@@ -19,19 +20,32 @@ class DockerUnavailable(RuntimeError):
     """No docker CLI was found."""
 
 
-def docker_env() -> dict[str, str]:
-    """The minimal environment the Docker CLI gets: PATH, HOME and the daemon variables, never the agent's secrets."""
-    return {key: os.environ[key] for key in _ENV_KEYS if key in os.environ}
+def docker_env(host: str | None = None) -> dict[str, str]:
+    """The minimal environment the Docker CLI gets, never the agent's secrets.
+
+    With ``host`` the endpoint is pinned: ``DOCKER_HOST=<host>`` and no inherited DOCKER_HOST or
+    DOCKER_CONTEXT (ADR-005, decision 5).
+    """
+    skip = ("DOCKER_HOST", "DOCKER_CONTEXT") if host else ()
+    env = {key: os.environ[key] for key in _ENV_KEYS if key in os.environ and key not in skip}
+    if host:
+        env["DOCKER_HOST"] = host
+    return env
 
 
-def run_docker(args: Sequence[str], *, timeout: float = 60,
+def run_docker(args: Sequence[str], *, timeout: float = 60, host: str | None = None,
                runner: Callable[..., subprocess.CompletedProcess] = subprocess.run) -> subprocess.CompletedProcess:
     """Run ``docker <args>`` and return the result without raising on a non-zero exit."""
     binary = find_docker()
     if not binary:
         raise DockerUnavailable("docker CLI not found")
     return runner([binary, *args], capture_output=True, text=True, timeout=timeout,
-                  env=docker_env(), check=False)
+                  env=docker_env(host), check=False)
+
+
+def docker_runner(host: str | None) -> Callable[..., subprocess.CompletedProcess]:
+    """``run_docker`` bound to one endpoint (the contract's ``docker_host``)."""
+    return functools.partial(run_docker, host=host)
 
 
 def run_bounded(cmd: Sequence[str], *, timeout: float, env: dict[str, str], input: str = "",

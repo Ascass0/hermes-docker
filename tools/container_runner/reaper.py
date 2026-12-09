@@ -91,23 +91,23 @@ def reap_orphans(agent: str, *, grace_seconds: float = 60, run: Callable = run_d
     return removed
 
 
-def _loop(agent: str, interval_seconds: float, stop: threading.Event) -> None:
+def _loop(agent: str, interval_seconds: float, stop: threading.Event, run: Callable) -> None:
     while not stop.is_set():
         try:
-            reap_orphans(agent)
+            reap_orphans(agent, run=run)
         except Exception:
             logger.exception("reaper: pass failed")
         stop.wait(interval_seconds)
 
 
-def ensure_reaper_started(agent: str, interval_seconds: float = 300) -> None:
-    """Start the reaper thread once per process; later calls are no-ops."""
+def ensure_reaper_started(agent: str, interval_seconds: float = 300, *, run: Callable = run_docker) -> None:
+    """Start the reaper thread once per process, on the ``run`` endpoint; later calls are no-ops."""
     global _thread
     with _lock:
         if _thread is not None and _thread.is_alive():
             return
         _stop.clear()
-        _thread = threading.Thread(target=_loop, args=(agent, interval_seconds, _stop),
+        _thread = threading.Thread(target=_loop, args=(agent, interval_seconds, _stop, run),
                                    name="container-runner-reaper", daemon=True)
         _thread.start()
 

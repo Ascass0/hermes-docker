@@ -15,6 +15,7 @@ from tools.terminal_scope import TerminalPolicyRefusal, get_terminal_scope, rese
 from tests.fork.container_runner.test_lifecycle import FakeCapacity, FakeDocker
 
 DIGEST = "img@sha256:" + "ab" * 32
+HOST = "unix:///run/dockerai/proxy.sock"
 HEAVY_MODULES = ("tools.container_runner.lifecycle", "tools.container_runner.sandbox",
                  "tools.container_runner.policy", "tools.container_runner.reaper",
                  "tools.container_runner.docker_cli")
@@ -71,7 +72,7 @@ def _sandbox_names(docker):
 
 @pytest.fixture
 def runner_config(monkeypatch):
-    section = {"container_runner": {"enabled": True, "image": DIGEST}}
+    section = {"container_runner": {"enabled": True, "image": DIGEST, "docker_host": HOST}}
     monkeypatch.setattr("tools.delegate_tool_config._load_config", lambda: section)
     monkeypatch.setattr(delegate_tool, "_get_worktree_isolation", lambda: False)
     monkeypatch.setattr("hermes_cli.config.load_config_readonly", lambda: {})
@@ -95,7 +96,7 @@ def capacity(monkeypatch):
 @pytest.fixture
 def reaper_starts(monkeypatch):
     calls = []
-    monkeypatch.setattr(reaper, "ensure_reaper_started", calls.append)
+    monkeypatch.setattr(reaper, "ensure_reaper_started", lambda agent, **kw: calls.append((agent, kw)))
     return calls
 
 
@@ -288,6 +289,24 @@ def test_configuration_error_fails_without_a_container(enabled, runner_config, i
     entry = _run(child)
     _assert_failed_without_container(entry, enabled, child)
     assert "delegation.container_runner.image" in entry["error"]
+
+
+@pytest.mark.parametrize("host", [None, "tcp://proxy:2375", "unix:///var/run/docker.sock"])
+def test_bad_docker_endpoint_fails_without_a_container(enabled, runner_config, host):
+    # verifies: F-001/FM-06
+    runner_config["docker_host"] = host
+    child = Child()
+    entry = _run(child)
+    _assert_failed_without_container(entry, enabled, child)
+    assert "delegation.container_runner.docker_host" in entry["error"]
+
+
+def test_reaper_and_sandbox_use_the_contract_endpoint(enabled):
+    # verifies: F-001/AC-13
+    child = Child()
+    _run(child)
+    (agent, kwargs), = enabled.reaper_starts
+    assert kwargs["run"].keywords == {"host": HOST}
 
 
 @pytest.mark.parametrize("category, setup", [("ContractError", "image"), ("PolicyError", "policy")])
