@@ -1,4 +1,5 @@
 # F-001: delegation hooks of the container runner through upstream's real _run_single_child, without Docker.
+import contextlib
 import functools
 import json
 import sys
@@ -6,11 +7,14 @@ import threading
 from types import SimpleNamespace
 
 import pytest
+from agent.subagents import spawn
 
-from tools import delegate_tool
 from tools import terminal_tool as tt
+from tools.connectors.gateway import files
+from tools.connectors.gateway.errors import ToolGatewayError
 from tools.container_runner import hooks, lifecycle, reaper, registry
-from tools.terminal_scope import TerminalPolicyRefusal, get_terminal_scope, reset_terminal_scope, set_terminal_scope
+from tools.user_device.dispatch import device_dispatch
+from terminal_backends.terminal_scope import TerminalPolicyRefusal, get_terminal_scope, reset_terminal_scope, set_terminal_scope
 
 from tests.fork.container_runner.test_lifecycle import FakeCapacity, FakeDocker
 
@@ -62,7 +66,7 @@ def _parent():
 
 
 def _run(child):
-    return delegate_tool._run_single_child(task_index=0, goal="g", child=child, parent_agent=_parent())
+    return spawn._run_single_child(task_index=0, goal="g", child=child, parent_agent=_parent())
 
 
 def _sandbox_names(docker):
@@ -73,8 +77,8 @@ def _sandbox_names(docker):
 @pytest.fixture
 def runner_config(monkeypatch):
     section = {"container_runner": {"enabled": True, "image": DIGEST, "docker_host": HOST}}
-    monkeypatch.setattr("tools.delegate_tool_config._load_config", lambda: section)
-    monkeypatch.setattr(delegate_tool, "_get_worktree_isolation", lambda: False)
+    monkeypatch.setattr("agent.subagents.config._load_config", lambda: section)
+    monkeypatch.setattr("agent.subagents.config._get_worktree_isolation", lambda: False)
     monkeypatch.setattr("hermes_cli.config.load_config_readonly", lambda: {})
     return section["container_runner"]
 
@@ -129,11 +133,11 @@ def _assert_released(env, child):
 
 def test_flag_off_hooks_are_inert_and_the_entry_matches_upstream(monkeypatch):
     # verifies: F-001/AC-01
-    monkeypatch.setattr("tools.delegate_tool_config._load_config", lambda: {})
+    monkeypatch.setattr("agent.subagents.config._load_config", lambda: {})
     for name in HEAVY_MODULES:
         monkeypatch.delitem(sys.modules, name, raising=False)
     docker_calls = []
-    monkeypatch.setattr("tools.environments.docker.find_docker", lambda: docker_calls.append(1))
+    monkeypatch.setattr("terminal_backends.docker.find_docker", lambda: docker_calls.append(1))
     overrides_before = dict(tt._task_env_overrides)
     threads_before = {t.name for t in threading.enumerate()}
 
@@ -215,7 +219,7 @@ def test_timeout_destroys_the_sandbox_and_releases_the_permit(enabled, monkeypat
 
 
 def _arm_timeout(monkeypatch, started):
-    from tools.daemon_pool import DaemonThreadPoolExecutor
+    from agent.daemon_pool import DaemonThreadPoolExecutor
     submit = DaemonThreadPoolExecutor.submit
 
     def submit_started(executor, *args, **kwargs):
@@ -223,7 +227,7 @@ def _arm_timeout(monkeypatch, started):
         assert started.wait(timeout=10)
         return future
     monkeypatch.setattr(DaemonThreadPoolExecutor, "submit", submit_started)
-    monkeypatch.setattr(delegate_tool, "_get_child_timeout", lambda: 0.05)
+    monkeypatch.setattr("agent.subagents.child_run._get_child_timeout", lambda: 0.05)
 
 
 def test_release_is_idempotent_and_never_raises(enabled, monkeypatch):
@@ -267,10 +271,10 @@ def test_child_whose_policy_would_be_replaced_fails_without_a_container(enabled,
     child = Child()
     if setting == "routed":
         child._delegate_profile_home = tmp_path / "profiles" / "other"
-        monkeypatch.setattr("tools.delegate_tool_routes.delegated_profile_scope", _null_scope)
+        monkeypatch.setattr("agent.subagents.routes.delegated_profile_scope", _null_scope)
     elif setting == "worktree":
-        monkeypatch.setattr(delegate_tool, "_get_worktree_isolation", lambda: True)
-        monkeypatch.setattr("tools.delegate_tool_child_run._create_isolated_worktree", lambda *a: None)
+        monkeypatch.setattr("agent.subagents.config._get_worktree_isolation", lambda: True)
+        monkeypatch.setattr("agent.subagents.child_run._create_isolated_worktree", lambda *a: None)
     else:
         monkeypatch.setattr("hermes_cli.config.load_config_readonly", lambda: {"proxy": {"enabled": True}})
     _assert_failed_without_container(_run(child), enabled, child)
@@ -420,3 +424,45 @@ def test_a_duplicate_bind_is_logged_and_rejected(enabled, caplog):
         hooks.bind_child_sandbox(run)
     assert "child rejected task_id=t-dup" in caplog.text
     hooks.release_child_sandbox(run)
+
+
+# ── AC-15: a sandboxed child cannot reach another device ────────────────────
+
+def _device_call(task_id, device):
+    ran = []
+    args = {"command": "id", **({} if device is None else {"device": device})}
+    result = device_dispatch("terminal", args, {"task_id": task_id}, None, lambda a, k: ran.append(a) or "ran")
+    return ran, result
+
+
+@pytest.mark.parametrize("device", ["user", "ssh-machine-1"])
+def test_child_cannot_run_on_another_device(enabled, device):
+    # verifies: F-001/AC-15
+    seen = {}
+    assert _run(Child(lambda task_id: seen.update(call=_device_call(task_id, device))))["status"] == "completed"
+    ran, result = seen["call"]
+    assert ran == [] and "container" in json.loads(result)["error"]
+
+
+@pytest.mark.parametrize("device", [None, "agent"])
+def test_child_keeps_running_in_its_own_sandbox(enabled, device):
+    # verifies: F-001/AC-15
+    seen = {}
+    _run(Child(lambda task_id: seen.update(call=_device_call(task_id, device))))
+    assert seen["call"] == ([{"command": "id"}], "ran")
+
+
+def test_child_cannot_transfer_connector_files_to_the_user_device(enabled, monkeypatch):
+    # verifies: F-001/AC-15
+    seen = {}
+    spec = SimpleNamespace(properties={}, schema={}, add_target=False)
+    monkeypatch.setattr(files, "_schema", lambda client, plan: spec)
+
+    def transfer(task_id):
+        plan = SimpleNamespace(arguments={"device": "user", "path": "/etc/hosts"}, name="drive_upload")
+        with contextlib.ExitStack() as stack, pytest.raises(ToolGatewayError, match="container") as refused:
+            files.prepare(None, plan, task_id, stack)
+        seen["refused"] = refused
+
+    _run(Child(transfer))
+    assert "refused" in seen

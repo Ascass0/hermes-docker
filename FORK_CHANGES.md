@@ -1,8 +1,7 @@
 # FORK_CHANGES
 
-Upstream base: NousResearch/hermes-agent @ 8719a66ef8e7e2a1bd705d595767874c66fd8a48
-Tag: upstream-base-20261109
-Última sincronización: 2026-11-09
+Upstream base: NousResearch/hermes-agent @ 064c0c9df2d1df27a813b5978bcd11fd757dcb2d (v1.1.0)
+Última sincronización: 2026-12-24 (tag: upstream-sync-20261224)
 
 Formato de cada entrada: ver fork/docs/05-registro-de-divergencias.md
 
@@ -13,16 +12,17 @@ Formato de cada entrada: ver fork/docs/05-registro-de-divergencias.md
 - Motivación: upstream comparte el contenedor del padre entre subagentes y solo permite sobreescribir imagen y cwd por tarea; red, etiquetas, runtime y destrucción por tarea no son configurables, así que hace falta código en el bucle de creación y cierre del hijo (con enganches mínimos, ver informe de validación)
 - Origen: propio
 - Ficheros de upstream modificados:
-  - `tools/delegate_tool_child_run.py` (+4 líneas): un enganche en `_ChildRun.seed_workspace` (`bind_child_sandbox`) y otro en `_ChildRun.cleanup` (`release_child_sandbox`); inertes con el flag desactivado
+  - `agent/subagents/child_run.py` (+4 líneas): un enganche en `_ChildRun.seed_workspace` (`bind_child_sandbox`) y otro en `_ChildRun.cleanup` (`release_child_sandbox`); inertes con el flag desactivado
+  - `tools/user_device/dispatch.py` y `tools/connectors/gateway/files.py` (+3 y +4 líneas): rechazan el argumento `device` de un subagente con contenedor (AC-15); sin él, el subagente actuaría en el ordenador del usuario o en una máquina SSH
   - `hermes_cli/config_runtime_keys.py` (+1 línea): la clave `delegation.container_runner` en `CORE_RUNTIME_KEYS`
 - Ficheros nuevos:
-  - paquete `tools/container_runner/` (config, contract, capacity, labels, docker_args, docker_cli, registry, verify, lifecycle, sandbox, policy, hooks, reaper) y subpaquete `socket_proxy/` (policy, server, request, daemon, pump, routes, __main__); el backend es propio, derivado de `BaseEnvironment`, y se registra como proveedor de terminal por la interfaz pública de plugins de upstream (`TerminalEnvironmentProvider`); no se modifica ningún `terminal_tool*.py`
+  - paquete `tools/container_runner/` (config, contract, capacity, labels, docker_args, docker_cli, registry, verify, lifecycle, sandbox, policy, hooks, reaper) y subpaquete `socket_proxy/` (policy, server, request, daemon, pump, routes, __main__); el backend es propio, derivado de `BaseEnvironment`, y se registra como proveedor de terminal por la interfaz pública de plugins de upstream (`TerminalEnvironmentProvider`); no se modifica ningún `terminal_tool*.py` ni `terminal_backends/`
   - `fork/docker/socket-proxy.Dockerfile` y `fork/deploy/` (imagen del proxy y despliegue de referencia: solo el proxy monta el socket del daemon; no se toca ningún fichero de despliegue de upstream)
   - `fork/scripts/fork_evals.sh` (lanzador de los evals con Docker real); el gate `fork/scripts/fork_tests.sh` ya existía y solo se ajusta
 - Tests: `tests/fork/container_runner/`; evals con Docker real en `tests/fork/evals/` (solo con `fork/scripts/fork_evals.sh`); `tests/fork/test_retired_names.py` (ADR-006)
 - Evals afectados: Ciclo de vida, Aislamiento, Secretos, Red, Reaper, Zombis, Proxy del socket
-- Riesgo de conflicto con upstream: medio-alto en `tools/delegate_tool_child_run.py` (solo 4 líneas, pero es un fichero muy activo: 38 commits en tres meses, el último en `_ChildRun`) y bajo en `hermes_cli/config_runtime_keys.py` (1 línea en un diccionario); el acoplamiento está en la interfaz de `BaseEnvironment`, que vigila un test de contrato
-- Notas de sincronización: en cada sync, revisar que `_ChildRun.seed_workspace` y `_ChildRun.cleanup` conservan los dos enganches y su orden (el de liberación va antes de parar el heartbeat); que `BaseEnvironment` no cambia firmas ni abstractos (el test de contrato fallará si cambian); que `TerminalEnvironmentProvider` mantiene su interfaz; y que `CORE_RUNTIME_KEYS` conserva la clave; el proxy del socket no toca upstream, pero depende de la forma de las llamadas de la CLI `docker` a la Engine API (p. ej. `wait` antes de `start`): si una versión nueva de la CLI añade llamadas, los evals del proxy lo detectan
+- Riesgo de conflicto con upstream: medio-alto en `agent/subagents/child_run.py` (solo 4 líneas, pero es un fichero muy activo) y bajo en `hermes_cli/config_runtime_keys.py` (1 línea en un diccionario); el acoplamiento está en la interfaz de `BaseEnvironment`, que vigila un test de contrato
+- Notas de sincronización: en cada sync, buscar caminos nuevos por los que una tool salga del sandbox (como `device`); revisar que `device_dispatch` y la transferencia de ficheros de conectores conservan su enganche; revisar que `_ChildRun.seed_workspace` y `_ChildRun.cleanup` conservan los dos enganches y su orden (el de liberación va antes de parar el heartbeat); que `BaseEnvironment` no cambia firmas ni abstractos (el test de contrato fallará si cambian); que `TerminalEnvironmentProvider` mantiene su interfaz; y que `CORE_RUNTIME_KEYS` conserva la clave; en `v1.1.0` upstream movió la delegación a `agent/subagents/` y los backends de terminal a `terminal_backends/` (ver fork/docs/sync/upstream-v1.1.0.md); el proxy del socket no toca upstream, pero depende de la forma de las llamadas de la CLI `docker` a la Engine API (p. ej. `wait` antes de `start`): si una versión nueva de la CLI añade llamadas, los evals del proxy lo detectan
 
 ## F-002 · Registro de contratos de subagente
 
@@ -43,11 +43,11 @@ Formato de cada entrada: ver fork/docs/05-registro-de-divergencias.md
 - Flag: activado junto con F-001
 - Motivación: en gran parte puede hacerse con un plugin proveedor de delegación (declara `subagent` y `acceptance` por tarea con enum validado por el núcleo); el modelo ya no elige toolsets y los hijos hoja ya no reciben `delegate_task`; falta llevar el tipo hasta el hijo y, si `acceptance` debe ser obligatorio en el schema, un cambio pequeño
 - Origen: propio
-- Ficheros de upstream modificados: previstos: `tools/delegate_tool.py` (`_build_children`; `_build_dynamic_schema_overrides` solo si `acceptance` es obligatorio en el schema)
+- Ficheros de upstream modificados: previstos: `agent/subagents/spawn.py` (`_build_children`) y `tools/delegate_task_tool.py` (`_build_dynamic_schema_overrides`, solo si `acceptance` es obligatorio en el schema)
 - Ficheros nuevos: previsto: plugin `plugins/delegation/<nombre>/` (nombre por determinar)
 - Tests: por determinar
 - Evals afectados: Enum
-- Riesgo de conflicto con upstream: alto (`tools/delegate_tool.py`: 123 commits de upstream en 90 días); detalle en el informe de validación, sección 6
+- Riesgo de conflicto con upstream: alto (la delegación es una zona muy activa de upstream); detalle en el informe de validación, sección 6
 - Notas de sincronización: —
 
 ## F-004 · Filtrado de tools y MCPs por contrato
@@ -56,11 +56,11 @@ Formato de cada entrada: ver fork/docs/05-registro-de-divergencias.md
 - Flag: no declarado en la spec
 - Motivación: no existe filtro de tools MCP por agente (solo por servidor y uno fijo en código) y `delegation.inherit_mcp_toolsets` vuelve a añadir los toolsets MCP del padre; el refuerzo en tiempo de llamada sí puede hacerse con un hook `pre_tool_call` de plugin
 - Origen: propio
-- Ficheros de upstream modificados: previstos: `tools/delegate_tool.py`, `toolsets.py`; `tools/delegate_tool_toolsets.py` solo si no basta con `delegation.inherit_mcp_toolsets: false`
+- Ficheros de upstream modificados: previstos: `agent/subagents/spawn.py`, `toolsets.py`; `agent/subagents/toolsets.py` solo si no basta con `delegation.inherit_mcp_toolsets: false`
 - Ficheros nuevos: previsto: hook `pre_tool_call` en un plugin (por determinar)
 - Tests: por determinar
 - Evals afectados: Filtrado
-- Riesgo de conflicto con upstream: alto (`tools/delegate_tool.py`: 123 commits en 90 días; `toolsets.py`: 73); detalle en el informe de validación, sección 6
+- Riesgo de conflicto con upstream: alto (la delegación y `toolsets.py` son zonas muy activas de upstream); detalle en el informe de validación, sección 6
 - Notas de sincronización: —
 
 ## F-005 · Ciclo de vida de MCPs bajo demanda
@@ -69,7 +69,7 @@ Formato de cada entrada: ver fork/docs/05-registro-de-divergencias.md
 - Flag: no declarado en la spec
 - Motivación: upstream ya cubre en buena parte arranque en la primera llamada (`lazy`) y parada por inactividad en stdio; faltan etiquetas `container-runner.*`, borrado del contenedor, propiedad por agente y parada al detenerse el agente, que pueden resolverse con un lanzador propio como `command:` y el reaper de F-001
 - Origen: propio
-- Ficheros de upstream modificados: ninguno previsto (`tools/mcp_tool_lifecycle.py` solo si se exige parada explícita)
+- Ficheros de upstream modificados: ninguno previsto (el ciclo de vida MCP de upstream solo si se exige parada explícita)
 - Ficheros nuevos: por determinar (lanzador de MCP en contenedor)
 - Tests: por determinar
 - Evals afectados: MCP, Reaper
@@ -82,11 +82,11 @@ Formato de cada entrada: ver fork/docs/05-registro-de-divergencias.md
 - Flag: no declarado en la spec
 - Motivación: upstream no tiene nada equivalente (`/input`, `/output`, manifiesto) y sus montajes bind se resuelven en el host, no en el contenedor del agente
 - Origen: propio
-- Ficheros de upstream modificados: previstos: `tools/delegate_tool.py` (una línea en `_run_single_child`) o `tools/delegate_tool_child_run.py`
+- Ficheros de upstream modificados: previstos: `agent/subagents/spawn.py` (una línea en `_run_single_child`) o `agent/subagents/child_run.py`
 - Ficheros nuevos: por determinar
 - Tests: por determinar
 - Evals afectados: Artefactos, Aislamiento, Reaper
-- Riesgo de conflicto con upstream: alto (`tools/delegate_tool_child_run.py`: 62 commits en 90 días), salvo que vaya dentro del enganche de F-001; detalle en el informe de validación, sección 6
+- Riesgo de conflicto con upstream: alto (`agent/subagents/child_run.py` es muy activo), salvo que vaya dentro del enganche de F-001; detalle en el informe de validación, sección 6
 - Notas de sincronización: —
 
 ## F-007 · Proveedor de capacidad
@@ -134,11 +134,11 @@ Formato de cada entrada: ver fork/docs/05-registro-de-divergencias.md
 - Flag: delegation.execution.enabled
 - Motivación: upstream invoca Docker solo por CLI sin `DOCKER_HOST` ni `--runtime` por tarea y sin concepto de varios engines; su abstracción de backends cubre `exec` y parte de `destroy`, no `probe`, `prepare`, `create(spec)`, `collect` ni `list_managed`
 - Origen: propio
-- Ficheros de upstream modificados: ninguno previsto con la alternativa B (con la A, `tools/terminal_tool_backends.py` y `tools/environments/docker.py`)
+- Ficheros de upstream modificados: ninguno previsto con la alternativa B (con la A, `terminal_backends/backends.py` y `terminal_backends/docker.py`)
 - Ficheros nuevos: por determinar (interfaz `ExecutionBackend` y resolución de engine y runtime)
 - Tests: por determinar
 - Evals afectados: Entorno por defecto, Runtime, Sin degradación, Disponibilidad, Nivel mínimo, Engine remoto
-- Riesgo de conflicto con upstream: bajo con la alternativa B (ningún fichero de upstream); alto con la A (`tools/environments/docker.py`); detalle en el informe de validación, sección 6
+- Riesgo de conflicto con upstream: bajo con la alternativa B (ningún fichero de upstream); alto con la A (`terminal_backends/docker.py`); detalle en el informe de validación, sección 6
 - Notas de sincronización: —
 
 ## F-011 · Red con egreso controlado

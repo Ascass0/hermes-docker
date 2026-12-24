@@ -10,10 +10,12 @@ from __future__ import annotations
 
 import logging
 import os
+import sys
 import threading
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Callable
+from typing import TYPE_CHECKING, Any, Callable, Optional
 
+from terminal_backends.terminal_scope import get_terminal_scope
 from tools.container_runner.capacity import AlwaysGrant
 from tools.container_runner.config import is_enabled
 
@@ -82,6 +84,20 @@ def _bind(child: Any, task_id: str) -> None:
     logger.info("container_runner: child bound task_id=%s sandbox_id=%s", task_id, binding.sandbox.sandbox_id)
 
 
+def device_refusal(task_id: Any) -> Optional[str]:
+    """Why a tool call may not leave for another device; None outside a sandboxed child (AC-15).
+
+    Checks the policy in context as well as the live bindings: a straggler worker keeps the closed
+    policy after its binding is gone, and a thread without the context still carries the task id.
+    """
+    policy = sys.modules.get("tools.container_runner.policy")  # never imported while the runner is off
+    scope = get_terminal_scope()
+    if task_id not in _bindings and not (policy and isinstance(scope, policy.ChildPolicy)):
+        return None
+    logger.warning("container_runner: device call refused task_id=%s", task_id)
+    return "This subagent runs in a task container and cannot act on another device. Omit the device argument."
+
+
 def _prepare(child: Any, task_id: str) -> tuple["ChildPolicy", "Contract"]:
     """Validate the child's policy and the contract before anything is created (FM-01, FM-03, FM-04)."""
     from tools.container_runner.config import load_runner_config
@@ -98,7 +114,7 @@ def _prepare(child: Any, task_id: str) -> tuple["ChildPolicy", "Contract"]:
 
 def _create(policy: "ChildPolicy", contract: "Contract", task_id: str) -> _Binding:
     from tools.container_runner import lifecycle
-    from tools.terminal_tool_config import home_profile_name
+    from terminal_backends.config import home_profile_name
 
     sandbox = lifecycle.create_sandbox(contract, agent=home_profile_name(), subagent=SUBAGENT_TYPE,
                                        task_id=task_id, capacity=_CAPACITY, uid=os.getuid(), gid=os.getgid())
@@ -115,9 +131,9 @@ def _activate(binding: _Binding, contract: "Contract") -> None:
     from tools.container_runner.policy import BACKEND_NAME
     from tools.container_runner.reaper import ensure_reaper_started
     from tools.container_runner.sandbox import ContainerEnvironment
-    from tools.terminal_scope import set_terminal_scope
+    from terminal_backends.terminal_scope import set_terminal_scope
     from tools.terminal_tool import register_task_env_overrides
-    from tools.terminal_tool_config import home_profile_name
+    from terminal_backends.config import home_profile_name
 
     ensure_reaper_started(home_profile_name(), run=docker_runner(contract.docker_host))
     binding.policy.bind(ContainerEnvironment(binding.sandbox, timeout=contract.timeout_seconds, owns_sandbox=False))
@@ -139,9 +155,9 @@ def _ensure_provider() -> None:
 
 def _release(binding: _Binding) -> None:
     """FM-05: the policy is poisoned before the sandbox goes, so a straggler worker fails on its next use."""
-    from tools.terminal_scope import reset_terminal_scope
+    from terminal_backends.terminal_scope import reset_terminal_scope
     from tools.terminal_tool import clear_task_env_overrides
-    from tools.terminal_tool_lifecycle import cleanup_vm
+    from terminal_backends.lifecycle import cleanup_vm
 
     env_keys = binding.policy.close()
     _step(binding, "destroy", binding.sandbox.destroy)

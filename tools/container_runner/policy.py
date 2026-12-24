@@ -17,7 +17,7 @@ from agent.terminal_env_provider import TerminalEnvironmentProvider
 from tools.container_runner.docker_args import WORKDIR
 from tools.container_runner.labels import RUNNER_NAME
 from tools.container_runner.lifecycle import SandboxClosed
-from tools.terminal_scope import TerminalPolicyRefusal, TerminalPolicyUnavailable, get_terminal_scope
+from terminal_backends.terminal_scope import TerminalPolicyRefusal, TerminalPolicyUnavailable, get_terminal_scope
 
 BACKEND_NAME = f"{RUNNER_NAME.replace('-', '_')}_sandbox"
 _INHERITED_KEYS = ("TERMINAL_TIMEOUT",)
@@ -137,10 +137,10 @@ def _reject_policy_overrides(child: Any) -> None:
     from hermes_constants import get_hermes_home, hermes_home_key
 
     home = getattr(child, "_delegate_profile_home", None)
-    # Same predicate as tools.delegate_tool_routes.delegated_profile_scope.
+    # Same predicate as agent.subagents.routes.delegated_profile_scope.
     if isinstance(home, (str, Path)) and hermes_home_key(home) != hermes_home_key(get_hermes_home()):
         raise PolicyError("a profile-routed subagent would run under that profile's terminal policy")
-    from tools.delegate_tool import _get_worktree_isolation
+    from agent.subagents.config import _get_worktree_isolation
 
     if _get_worktree_isolation():
         raise PolicyError("delegation.worktree_isolation is incompatible with the container runner")

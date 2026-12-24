@@ -13,7 +13,7 @@ HOST = "unix:///run/container-runner/proxy.sock"
 
 
 def _patch_section(monkeypatch, section):
-    monkeypatch.setattr("tools.delegate_tool_config._load_config", lambda: section)
+    monkeypatch.setattr("agent.subagents.config._load_config", lambda: section)
 
 
 # unit: tools.container_runner (config)

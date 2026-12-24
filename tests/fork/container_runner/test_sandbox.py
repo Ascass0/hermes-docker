@@ -6,7 +6,7 @@ import pytest
 
 from tools.container_runner.lifecycle import Sandbox, SandboxClosed
 from tools.container_runner.sandbox import SANDBOX_ERROR_EXIT, ContainerEnvironment
-from tools.environments.base import BaseEnvironment
+from terminal_backends.environment import BaseEnvironment
 
 CONTAINER_ID = "e" * 64
 SID = "e" * 32
