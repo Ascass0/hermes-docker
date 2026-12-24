@@ -1,6 +1,6 @@
 # ADR-003 · El repositorio es público
 
-- Estado: aceptado
+- Estado: aceptado; la decisión 2 queda sustituida para `development` por [ADR-007](ADR-007-development-sin-pr-obligatorio.md)
 - Fecha: 2026-12-05
 - Categoría: producto
 - Formato: compacto
