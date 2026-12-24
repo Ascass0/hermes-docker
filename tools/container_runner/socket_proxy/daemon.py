@@ -73,14 +73,14 @@ class _UnixConnection(http.client.HTTPConnection):
 
 
 class Ownership:
-    """Answers whether a container or an exec instance belongs to a ``dockerai.managed=1`` container."""
+    """Answers whether a container or an exec instance belongs to a ``container-runner.managed=1`` container."""
 
     def __init__(self, upstream_path: str, timeout: float):
         self._path = upstream_path
         self._timeout = timeout
 
     def is_managed(self, ref: str, *, cid: str = "-") -> bool:
-        """True only if ``GET /containers/<ref>/json`` shows the label ``dockerai.managed=1``.
+        """True only if ``GET /containers/<ref>/json`` shows the label ``container-runner.managed=1``.
 
         ``cid`` is the correlation ID of the client request, for the log lines of the lookup.
         """

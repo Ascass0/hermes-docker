@@ -23,13 +23,13 @@ from tools.container_runner.lifecycle import SandboxError
 # `docker()` and the inspects below are observers that go straight to the daemon: they check what the
 # runner could not see, they never run the runner's operations.
 
-REJECT_LABEL = "dockerai.evals-reject"
+REJECT_LABEL = "container-runner.evals-reject"
 # The CLI hides the 403 status behind the daemon-style error body the proxy sends; raw API checks assert the status.
 DAEMON_ERROR = "Error response from daemon"
 
 
 def _managed_ids() -> set[str]:
-    return set(docker("ps", "-a", "-q", "--no-trunc", "--filter", "label=dockerai.managed=1").stdout.split())
+    return set(docker("ps", "-a", "-q", "--no-trunc", "--filter", "label=container-runner.managed=1").stdout.split())
 
 
 def _created_with(token: str) -> list[str]:
@@ -65,10 +65,10 @@ def _api(socket_proxy: str, method: str, path: str, body: dict | None = None) ->
 
 @pytest.fixture
 def unmanaged(eval_image):
-    """A container without dockerai.managed, created straight on the daemon by the harness."""
-    name = f"dockerai-evals-observer-{uuid.uuid4().hex[:12]}"
+    """A container without container-runner.managed, created straight on the daemon by the harness."""
+    name = f"container-runner-evals-observer-{uuid.uuid4().hex[:12]}"
     result = docker("run", "-d", "--pull=never", "--network=none", f"--name={name}",
-                    "--label=dockerai.evals-observer=1", eval_image, "sleep", "infinity")
+                    "--label=container-runner.evals-observer=1", eval_image, "sleep", "infinity")
     assert result.returncode == 0, result.stderr
     try:
         yield result.stdout.strip()
@@ -138,7 +138,8 @@ def test_proxy_refuses_dangerous_container_creation_and_nothing_is_created(eval_
 def user_network():
     """A user-defined network (managed label, test prefix) the daemon would accept a container on."""
     name = f"fork-evals-net-{uuid.uuid4().hex[:12]}"
-    result = docker("network", "create", "--label=dockerai.managed=1", "--label=dockerai.evals-proxy=1", name)
+    result = docker("network", "create", "--label=container-runner.managed=1",
+                    "--label=container-runner.evals-proxy=1", name)
     assert result.returncode == 0, result.stderr
     try:
         yield name

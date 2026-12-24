@@ -1,12 +1,12 @@
 # Reference deployment of the Docker socket proxy (F-001 AC-13, ADR-005).
 # Only `socket-proxy` mounts the daemon socket; the agent reaches Docker through proxy.sock.
-name: dockerai
+name: container-runner
 services:
   socket-proxy:
     build:
       context: ../..
       dockerfile: fork/docker/socket-proxy.Dockerfile
-    image: dockerai-socket-proxy:dev
+    image: container-runner-socket-proxy:dev
     network_mode: none
     read_only: true
     cap_drop: [ALL]
@@ -16,10 +16,10 @@ services:
     # 64 connection threads plus the relay threads fit well under these limits.
     pids_limit: 256
     mem_limit: 256m
-    command: ["--listen", "/run/dockerai/proxy.sock", "--upstream", "/var/run/docker-upstream.sock"]
+    command: ["--listen", "/run/container-runner/proxy.sock", "--upstream", "/var/run/docker-upstream.sock"]
     volumes:
       - ${DOCKER_SOCKET:-/var/run/docker.sock}:/var/run/docker-upstream.sock
-      - dockerai-proxy:/run/dockerai
+      - container-runner-proxy:/run/container-runner
     restart: unless-stopped
 
   agent:
@@ -30,8 +30,8 @@ services:
     # proxy.sock is 0660 of the proxy group (10001); write access is needed to connect, so no :ro.
     group_add: ["10001"]
     volumes:
-      - dockerai-proxy:/run/dockerai
-    # Agent config: delegation.container_runner.docker_host: unix:///run/dockerai/proxy.sock
+      - container-runner-proxy:/run/container-runner
+    # Agent config: delegation.container_runner.docker_host: unix:///run/container-runner/proxy.sock
 
 volumes:
-  dockerai-proxy:
+  container-runner-proxy:

@@ -11,7 +11,7 @@ from tools.container_runner.lifecycle import Sandbox, SandboxError, create_sandb
 
 from tests.fork.container_runner.test_lifecycle import DIGEST, FakeCapacity, FakeDocker
 
-HOST = "unix:///run/dockerai/proxy.sock"
+HOST = "unix:///run/container-runner/proxy.sock"
 BASE = {"image": DIGEST, "cpus": 1, "memory": "1g", "pids_limit": 256, "timeout_seconds": 600}
 KEY = "delegation.container_runner.docker_host"
 
@@ -35,7 +35,8 @@ def test_absent_key_fails():
 
 
 DAEMON_SOCKETS = ["unix:///var/run/docker.sock", "unix:///run/docker.sock", "unix:///run/user/1000/docker.sock",
-                  "unix:///opt/x/docker.sock", "unix:///run/dockerai/../docker.sock", "unix:///a//docker.sock"]
+                  "unix:///opt/x/docker.sock", "unix:///run/container-runner/../docker.sock", "unix:///a//docker.sock"]
+BAD_PATHS = ["unix://proxy.sock", "unix://run/container-runner/proxy.sock", "unix:///run/../etc/proxy.sock"]
 
 
 # verifies: F-001/AC-13
@@ -46,7 +47,7 @@ def test_daemon_socket_is_rejected(value):
 
 
 # verifies: F-001/AC-13
-@pytest.mark.parametrize("value", ["unix://proxy.sock", "unix://run/dockerai/proxy.sock", "unix:///run/../etc/proxy.sock"])
+@pytest.mark.parametrize("value", BAD_PATHS)
 def test_relative_or_dotdot_path_is_rejected(value):
     with pytest.raises(ContractError, match=KEY):
         validate_docker_host(value)

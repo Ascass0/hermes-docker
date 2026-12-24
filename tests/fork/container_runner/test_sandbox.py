@@ -116,7 +116,7 @@ def test_cleanup_removes_container_and_releases_permit(outcome):
     env, sandbox, docker = _env(Docker(lambda argv, stdin: (code, "", "")), capacity)
     assert env.execute("task")["returncode"] == code
     env.cleanup()
-    assert docker.calls[-1] == ["rm", "-f", f"dockerai-{SID}"] and capacity.released == ["permit"]
+    assert docker.calls[-1] == ["rm", "-f", f"container-runner-{SID}"] and capacity.released == ["permit"]
     assert sandbox.closed
 
 

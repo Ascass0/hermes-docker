@@ -15,7 +15,7 @@ CID = "c" * 64
 EID = "e" * 64
 IMAGE = "img@sha256:" + "ab" * 32
 OWNER = "uid=1000,gid=1000"
-MANAGED_FILTERS = json.dumps({"label": {"dockerai.agent=default": True, f"{lb.MANAGED}=1": True}})
+MANAGED_FILTERS = json.dumps({"label": {"container-runner.agent=default": True, f"{lb.MANAGED}=1": True}})
 
 
 def _create_body() -> dict:
@@ -187,7 +187,7 @@ def test_body_on_bodiless_operations_is_denied(target):
     assert _call(method, target, b"{}") == Decision(False, "request body is not allowed")
 
 
-@pytest.mark.parametrize("ref", ["c" * 63, "c" * 65, "C" * 64, "dockerai-" + "b" * 31, "other", "json2"])
+@pytest.mark.parametrize("ref", ["c" * 63, "c" * 65, "C" * 64, "container-runner-" + "b" * 31, "other", "json2"])
 # verifies: F-001/AC-14
 def test_container_reference_must_be_an_id_or_runner_name(ref):
     assert not _call("GET", f"/containers/{ref}/json").allowed
@@ -263,7 +263,7 @@ def test_create_rejects_wrong_labels():
     unmanaged = _create_body()
     unmanaged["Labels"][lb.MANAGED] = "0"
     extra = _create_body()
-    extra["Labels"]["dockerai.extra"] = "x"
+    extra["Labels"]["container-runner.extra"] = "x"
     other = _create_body()
     other["Labels"][lb.SANDBOX_ID] = "d" * 32
     for body in (missing, unmanaged, extra, other, _top(Labels=None)):
@@ -372,7 +372,7 @@ def test_exec_start_rejects_unknown_bodies(raw):
 
 
 @pytest.mark.parametrize("filters", [
-    None, "", "{}", "not json", json.dumps({"label": {"dockerai.agent=default": True}}),
+    None, "", "{}", "not json", json.dumps({"label": {"container-runner.agent=default": True}}),
     json.dumps({"label": [f"{lb.MANAGED}=1"]}),
     json.dumps({"label": {f"{lb.MANAGED}=1": True}, "status": {"running": True}}),
     json.dumps({"label": {f"{lb.MANAGED}=1": False}}), json.dumps([f"{lb.MANAGED}=1"]),
