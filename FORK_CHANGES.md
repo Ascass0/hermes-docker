@@ -19,7 +19,7 @@ Formato de cada entrada: ver fork/docs/05-registro-de-divergencias.md
   - paquete `tools/container_runner/` (config, contract, capacity, labels, docker_args, docker_cli, registry, verify, lifecycle, sandbox, policy, hooks, reaper) y subpaquete `socket_proxy/` (policy, server, request, daemon, pump, routes, __main__); el backend es propio, derivado de `BaseEnvironment`, y se registra como proveedor de terminal por la interfaz pública de plugins de upstream (`TerminalEnvironmentProvider`); no se modifica ningún `terminal_tool*.py`
   - `fork/docker/socket-proxy.Dockerfile` y `fork/deploy/` (imagen del proxy y despliegue de referencia: solo el proxy monta el socket del daemon; no se toca ningún fichero de despliegue de upstream)
   - `fork/scripts/fork_evals.sh` (lanzador de los evals con Docker real); el gate `fork/scripts/fork_tests.sh` ya existía y solo se ajusta
-- Tests: `tests/fork/container_runner/`; evals con Docker real en `tests/fork/evals/` (solo con `fork/scripts/fork_evals.sh`)
+- Tests: `tests/fork/container_runner/`; evals con Docker real en `tests/fork/evals/` (solo con `fork/scripts/fork_evals.sh`); `tests/fork/test_retired_names.py` (ADR-006)
 - Evals afectados: Ciclo de vida, Aislamiento, Secretos, Red, Reaper, Zombis, Proxy del socket
 - Riesgo de conflicto con upstream: medio-alto en `tools/delegate_tool_child_run.py` (solo 4 líneas, pero es un fichero muy activo: 38 commits en tres meses, el último en `_ChildRun`) y bajo en `hermes_cli/config_runtime_keys.py` (1 línea en un diccionario); el acoplamiento está en la interfaz de `BaseEnvironment`, que vigila un test de contrato
 - Notas de sincronización: en cada sync, revisar que `_ChildRun.seed_workspace` y `_ChildRun.cleanup` conservan los dos enganches y su orden (el de liberación va antes de parar el heartbeat); que `BaseEnvironment` no cambia firmas ni abstractos (el test de contrato fallará si cambian); que `TerminalEnvironmentProvider` mantiene su interfaz; y que `CORE_RUNTIME_KEYS` conserva la clave; el proxy del socket no toca upstream, pero depende de la forma de las llamadas de la CLI `docker` a la Engine API (p. ej. `wait` antes de `start`): si una versión nueva de la CLI añade llamadas, los evals del proxy lo detectan
@@ -67,7 +67,7 @@ Formato de cada entrada: ver fork/docs/05-registro-de-divergencias.md
 
 - Estado: propuesto
 - Flag: no declarado en la spec
-- Motivación: upstream ya cubre en buena parte arranque en la primera llamada (`lazy`) y parada por inactividad en stdio; faltan etiquetas `dockerai.*`, borrado del contenedor, propiedad por agente y parada al detenerse el agente, que pueden resolverse con un lanzador propio como `command:` y el reaper de F-001
+- Motivación: upstream ya cubre en buena parte arranque en la primera llamada (`lazy`) y parada por inactividad en stdio; faltan etiquetas `container-runner.*`, borrado del contenedor, propiedad por agente y parada al detenerse el agente, que pueden resolverse con un lanzador propio como `command:` y el reaper de F-001
 - Origen: propio
 - Ficheros de upstream modificados: ninguno previsto (`tools/mcp_tool_lifecycle.py` solo si se exige parada explícita)
 - Ficheros nuevos: por determinar (lanzador de MCP en contenedor)
@@ -111,7 +111,7 @@ Formato de cada entrada: ver fork/docs/05-registro-de-divergencias.md
 - Ficheros de upstream modificados: ninguno previsto
 - Ficheros nuevos: ninguno previsto
 - Tests: por determinar
-- Evals afectados: ninguno de la tabla del mecanismo (la elección de modelo se valida con evals de DOckerAI)
+- Evals afectados: ninguno de la tabla del mecanismo (la elección de modelo la valida cada proyecto consumidor con sus evals de calidad)
 - Riesgo de conflicto con upstream: bajo (ningún fichero de upstream previsto); detalle en el informe de validación, sección 6
 - Notas de sincronización: —
 
@@ -150,7 +150,7 @@ Formato de cada entrada: ver fork/docs/05-registro-de-divergencias.md
 - Ficheros de upstream modificados: previstos: el código de creación de contenedores de F-001 (paso previo de la pasarela); sin determinar los ficheros
 - Ficheros nuevos: por determinar
 - Tests: por determinar
-- Evals afectados: Egreso controlado (por definir en DOckerAI)
+- Evals afectados: Egreso controlado (por definir en este repo)
 - Riesgo de conflicto con upstream: medio (creación de contenedores, que también toca F-001)
 - Notas de sincronización: —
 
@@ -163,7 +163,7 @@ Formato de cada entrada: ver fork/docs/05-registro-de-divergencias.md
 - Ficheros de upstream modificados: por determinar; ninguno si es un hook del runner
 - Ficheros nuevos: por determinar
 - Tests: por determinar
-- Evals afectados: Aprobación (por definir en DOckerAI)
+- Evals afectados: Aprobación (por definir en este repo)
 - Riesgo de conflicto con upstream: bajo si es un hook del runner; medio si se integra en el sistema de aprobación existente
 - Notas de sincronización: —
 
@@ -176,7 +176,7 @@ Formato de cada entrada: ver fork/docs/05-registro-de-divergencias.md
 - Ficheros de upstream modificados: ninguno previsto (afecta al runner y a F-007)
 - Ficheros nuevos: por determinar
 - Tests: por determinar
-- Evals afectados: Engagements (por definir en DOckerAI)
+- Evals afectados: Engagements (por definir en este repo)
 - Riesgo de conflicto con upstream: bajo
 - Notas de sincronización: —
 
@@ -184,7 +184,7 @@ Formato de cada entrada: ver fork/docs/05-registro-de-divergencias.md
 
 - Estado: propuesto
 - Flag: configuración `mcp_bind`; condicional
-- Motivación: solo si la validación inicial demuestra que Hermes no permite fijar argumentos de tools MCP por configuración; si lo permite, se resuelve en DOckerAI y esta entrada se retira
+- Motivación: solo si la validación inicial demuestra que Hermes no permite fijar argumentos de tools MCP por configuración; si lo permite, cada proyecto consumidor lo configura y esta entrada se retira
 - Origen: propio (inspirado en ARTEX, AGPL-3.0, sin código reutilizado)
 - Ficheros de upstream modificados: previstos: capa de tools MCP (por determinar)
 - Ficheros nuevos: por determinar
@@ -202,6 +202,6 @@ Formato de cada entrada: ver fork/docs/05-registro-de-divergencias.md
 - Ficheros de upstream modificados: ninguno previsto
 - Ficheros nuevos: por determinar
 - Tests: por determinar
-- Evals afectados: Auditoría (por definir en DOckerAI)
+- Evals afectados: Auditoría (por definir en este repo)
 - Riesgo de conflicto con upstream: bajo
 - Notas de sincronización: —

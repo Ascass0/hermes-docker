@@ -3,14 +3,15 @@
 - Estado: borrador
 - Fecha: 2026-12-03
 - Formato: compacto
-- ADRs: ADR-002
+- ADRs: ADR-002, ADR-006
 - Sustituye a: —
 - Seguridad: datos sensibles (mezcla de datos entre engagements), entrada externa (argumentos del modelo)
+- Enmienda 2026-12-24: las responsabilidades externas pasan a «proyectos consumidores» ([ADR-006](../producto/ADR-006-herramienta-de-seguridad-de-proposito-general.md)); no cambia el sentido de ningún criterio.
 
 ## Contexto
 
-- El MCP de estado de DOckerAI necesita el engagement en cada llamada. Si lo elige el modelo, se mezclan datos entre engagements (clientes distintos) por error o por inyección.
-- Condición: este cambio se implementa **solo** si la validación inicial demuestra que Hermes no permite fijar argumentos de tools MCP desde la configuración. Si upstream lo permite, se resuelve en DOckerAI con configuración y esta spec se sustituye.
+- Un MCP de estado de un proyecto consumidor necesita el engagement en cada llamada. Si lo elige el modelo, se mezclan datos entre engagements (clientes distintos) por error o por inyección.
+- Condición: este cambio se implementa **solo** si la validación inicial demuestra que Hermes no permite fijar argumentos de tools MCP desde la configuración. Si upstream lo permite, se resuelve en el proyecto consumidor con configuración y esta spec se sustituye.
 
 ## Objetivo
 

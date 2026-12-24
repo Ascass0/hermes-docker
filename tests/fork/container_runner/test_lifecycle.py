@@ -104,13 +104,13 @@ def _create(docker, capacity=None, **over):
 
 def _sandbox_id(docker):
     name = next(a for a in docker.run_args if a.startswith("--name="))
-    return name.removeprefix("--name=dockerai-")
+    return name.removeprefix("--name=container-runner-")
 
 
 def _assert_rolled_back(docker, capacity, *, removed=True):
     assert capacity.released == capacity.acquired and len(capacity.acquired) == 1
     if removed:
-        assert docker.calls[-1] == ["rm", "-f", f"dockerai-{_sandbox_id(docker)}"]
+        assert docker.calls[-1] == ["rm", "-f", f"container-runner-{_sandbox_id(docker)}"]
         assert _sandbox_id(docker) not in registry.active_ids()
     else:
         assert "run" not in docker.verbs() and "rm" not in docker.verbs()
@@ -135,7 +135,7 @@ def test_success_destroy_removes_container_and_releases_permit():
     sandbox = _create(docker, capacity)
     sandbox.exec(["true"], timeout=5)
     sandbox.destroy()
-    assert docker.calls[-1] == ["rm", "-f", f"dockerai-{sandbox.sandbox_id}"]
+    assert docker.calls[-1] == ["rm", "-f", f"container-runner-{sandbox.sandbox_id}"]
     assert capacity.released == capacity.acquired
     assert sandbox.sandbox_id not in registry.active_ids()
 

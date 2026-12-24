@@ -110,7 +110,8 @@ def _labels(**over):
 
 # verifies: F-001/AC-14
 def test_label_key_with_an_equals_sign_is_denied():
-    # F-001: {"dockerai.agent=x": ...} instead of dockerai.agent would become an unreapable managed container.
+    # F-001: {"container-runner.agent=x": ...} instead of container-runner.agent
+    # would become an unreapable managed container.
     body = _create_body()
     body["Labels"][f"{lb.AGENT}=x"] = body["Labels"].pop(lb.AGENT)
     assert _create(body) == Decision(False, "labels must not contain '=', line breaks or NUL")
@@ -124,16 +125,17 @@ def test_label_values_with_equals_line_breaks_or_nul_are_denied(over):
 
 # verifies: F-001/AC-14
 def test_label_set_must_be_exact_on_the_body():
-    assert _create(_labels(**{"dockerai.extra": "x"})) == Decision(False, "labels must be exactly the F-001 lifecycle set")
+    denied = Decision(False, "labels must be exactly the F-001 lifecycle set")
+    assert _create(_labels(**{"container-runner.extra": "x"})) == denied
 
 
 # verifies: F-001/AC-14
 def test_list_filters_with_duplicate_keys_are_denied():
     # F-001: the last duplicate would win in the daemon and could drop the managed filter.
-    raw = '{"label": {"dockerai.managed=1": true}, "label": {"dockerai.agent=x": true}}'
+    raw = '{"label": {"container-runner.managed=1": true}, "label": {"container-runner.agent=x": true}}'
     decision = decide("GET", f"/containers/json?all=1&filters={quote(raw)}", None, is_managed=lambda ref: True)
     assert decision == Decision(False, "duplicate JSON key")
-    nested = '{"label": {"dockerai.managed=1": true, "dockerai.managed=1": true}}'
+    nested = '{"label": {"container-runner.managed=1": true, "container-runner.managed=1": true}}'
     assert not decide("GET", f"/containers/json?filters={quote(nested)}", None, is_managed=lambda ref: True).allowed
-    ok = json.dumps({"label": {"dockerai.managed=1": True}})
+    ok = json.dumps({"label": {"container-runner.managed=1": True}})
     assert decide("GET", f"/containers/json?filters={quote(ok)}", None, is_managed=lambda ref: True).allowed

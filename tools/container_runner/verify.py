@@ -49,7 +49,7 @@ def verify_container(inspect: Mapping[str, Any], *, contract: Contract, labels: 
     """Raise ``VerificationError`` unless ``inspect`` (one ``docker inspect`` object) matches the contract.
 
     ``image_env`` is the image's own ``Config.Env``: the runner adds no variable, so the container must have no other.
-    Image labels are merged into ``Config.Labels`` by Docker, so only the ``dockerai.*`` ones are compared.
+    Image labels are merged into ``Config.Labels`` by Docker, so only the ``container-runner.*`` ones are compared.
     """
     config = inspect.get("Config") or {}
     host = inspect.get("HostConfig") or {}
@@ -62,7 +62,7 @@ def verify_container(inspect: Mapping[str, Any], *, contract: Contract, labels: 
     expect(inspect.get("Name") == f"/{NAME_PREFIX}{sandbox_id}", "container name does not match the sandbox id")
     expect(config.get("Image") == contract.image, "image is not the contract image pinned by digest")
     found = {k: v for k, v in (config.get("Labels") or {}).items() if k.startswith(PREFIX)}
-    expect(found == dict(labels), "dockerai.* labels are not exactly the lifecycle labels")
+    expect(found == dict(labels), f"{PREFIX}* labels are not exactly the lifecycle labels")
     expect(config.get("User") == f"{uid}:{gid}", f"user is not {uid}:{gid}")
     expect(host.get("CapDrop") == ["ALL"], "CapDrop is not [ALL]")
     expect(not host.get("CapAdd"), "CapAdd must be empty")

@@ -20,7 +20,7 @@ Recibir las mejoras y, sobre todo, los fixes de seguridad del repositorio oficia
 |---|---|
 | Fix de seguridad en ruta mantenida | Lo antes posible; tras el aviso, no se espera a la sincronización periódica |
 | Fix de bug en ruta mantenida | Siguiente sincronización periódica |
-| Mejora funcional | A criterio, según el valor para DOckerAI |
+| Mejora funcional | A criterio, según su valor para el [objetivo](01-objetivo-y-alcance.md) |
 
 ## Referencia histórica
 

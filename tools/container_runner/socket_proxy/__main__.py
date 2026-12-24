@@ -1,6 +1,6 @@
 """Command line of the Docker socket proxy (F-001 AC-14; ADR-005).
 
-``python -m tools.container_runner.socket_proxy --listen /run/dockerai/proxy.sock --upstream /var/run/docker.sock``
+``python -m tools.container_runner.socket_proxy --listen /run/container-runner/proxy.sock --upstream /var/run/docker.sock``
 """
 
 from __future__ import annotations

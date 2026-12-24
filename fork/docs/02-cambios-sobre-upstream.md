@@ -29,7 +29,7 @@ Consecuencias:
 | F-009 | [Imagen slim](specs/F-009-imagen-slim.md) | — |
 | F-010 | [Entornos de ejecución configurables](specs/F-010-entornos-de-ejecucion-configurables.md) | `delegation.execution.enabled` |
 
-Uso mixto con ciberseguridad ([10](10-uso-mixto-ciberseguridad.md), [ADR-002](producto/ADR-002-el-scope-de-un-engagement-es-una-propiedad-de-la-red.md)); en borrador hasta pasar el [procedimiento 03](procedure/03-anadir-cambio-al-fork.md):
+Control para uso en ciberseguridad ([10](10-uso-mixto-ciberseguridad.md), [ADR-002](producto/ADR-002-el-scope-de-un-engagement-es-una-propiedad-de-la-red.md)); en borrador hasta pasar el [procedimiento 03](procedure/03-anadir-cambio-al-fork.md):
 
 | ID | Cambio | Flag |
 |---|---|---|

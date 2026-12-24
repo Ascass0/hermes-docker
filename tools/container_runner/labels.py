@@ -5,7 +5,9 @@ from __future__ import annotations
 import re
 import uuid
 
-PREFIX = "dockerai."
+# Technical prefix of every runner identifier (ADR-006 decision 9).
+RUNNER_NAME = "container-runner"
+PREFIX = f"{RUNNER_NAME}."
 MANAGED = f"{PREFIX}managed"
 KIND = f"{PREFIX}kind"
 AGENT = f"{PREFIX}agent"

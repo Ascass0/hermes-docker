@@ -3,14 +3,15 @@
 - Estado: aprobada
 - Fecha: 2026-12-03
 - Formato: compacto
-- ADRs: —
+- ADRs: ADR-006
 - Sustituye a: —
 - Seguridad: entrada externa (contratos), claves bloqueadas por el agente
+- Enmienda 2026-12-24: el formato del contrato pasa a este repo ([ADR-006](../producto/ADR-006-herramienta-de-seguridad-de-proposito-general.md)).
 
 ## Contexto
 
 - El runner (F-001) necesita, para cada tipo de subagente, un contrato validado que fije imagen, red, montajes, MCPs y límites.
-- El formato del contrato se especifica en DOckerAI: `docs/specs/subagent-contract.md`.
+- El formato del contrato y su esquema se definirán en este repo en un cambio posterior; esta spec no se implementa hasta entonces.
 
 ## Objetivo
 
@@ -18,7 +19,7 @@
 
 ## Fuera de alcance
 
-- El formato del contrato: lo define DOckerAI.
+- El formato del contrato: se define en un cambio posterior de este repo.
 - Exponer los tipos al modelo: F-003.
 
 ## Comportamiento

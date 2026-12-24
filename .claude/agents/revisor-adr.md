@@ -41,8 +41,8 @@ Apartados de `PRINCIPLES.md`: §1, §5 «Referencias a decisiones», §7 «Estil
 <!-- mth:local:begin -->
 ## Contexto del fork hermes-docker
 
-- ADR del fork: `ADR-NNN` en `fork/docs/<categoría>/` (hoy `methodology`). Los ADR de diseño del producto viven en DOckerAI (`docs/decisions/`) y se enlazan desde las specs.
-- Fronteras estructurales: el contrato de subagente (formato en DOckerAI), el schema de `delegate_task`, la interfaz `ExecutionBackend`, `CapacityProvider`, el proxy del socket, el catálogo de entornos y los enganches en ficheros de upstream (cada uno registrado en `FORK_CHANGES.md` con su F-xxx).
+- ADR del fork: `ADR-NNN` en `fork/docs/<categoría>/` (hoy `methodology`). Los ADR de diseño del producto viven en este repo (ADR-006); ninguno nombra a un proyecto consumidor.
+- Fronteras estructurales: el contrato de subagente (formato definido en este repo, interfaz pública), el schema de `delegate_task`, la interfaz `ExecutionBackend`, `CapacityProvider`, el proxy del socket, el catálogo de entornos y los enganches en ficheros de upstream (cada uno registrado en `FORK_CHANGES.md` con su F-xxx).
 - Un cambio en `.github/workflows/`, `Dockerfile*` o dependencias de upstream durante una sync no exige ADR del fork; sí lo exige uno propio del fork.
 <!-- mth:local:end -->
 

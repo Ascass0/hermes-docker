@@ -11,14 +11,16 @@ La purga es lo último. Borrar código pronto convierte cada fix de upstream en 
 
 ## Candidatos
 
-Áreas que el caso de uso de DOckerAI no necesita, a confirmar con el grafo de imports:
+Se juzgan por su valor para el [objetivo](01-objetivo-y-alcance.md): se elimina lo que no hace el entorno más optimizado, robusto o funcional para los proyectos consumidores. A confirmar con el grafo de imports:
 
 - Adaptadores de plataformas de mensajería.
 - Voz, audio y TTS.
 - Desktop y Webapp.
 - Backends de terminal no usados (Modal, SSH).
-- Skills empaquetadas ajenas a coding.
-- Navegador y Bot Screen, salvo que algún caso de uso lo requiera.
+- Skills empaquetadas ajenas a la búsqueda de vulnerabilidades y al trabajo con código.
+- Bot Screen.
+
+El navegador no es candidato: sirve para analizar aplicaciones web. Ninguna spec controla todavía su red.
 
 Los entornos de RL y benchmark se evalúan aparte: pueden ser útiles para los evals.
 

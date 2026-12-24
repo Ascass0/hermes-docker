@@ -9,16 +9,16 @@ from __future__ import annotations
 import re
 
 from tools.container_runner.contract import DIGEST_RE, Contract
-from tools.container_runner.labels import REQUIRED_LABELS, MANAGED
+from tools.container_runner.labels import MANAGED, RUNNER_NAME, REQUIRED_LABELS
 
-NAME_PREFIX = "dockerai-"
+NAME_PREFIX = f"{RUNNER_NAME}-"
 WORKDIR = "/work"
 TMP_SIZE = "256m"
 WORK_SIZE = "1g"
 WAIT_COMMAND = ["sleep", "infinity"]
 
 _USER_RE = re.compile(r"^([0-9]+):([0-9]+)$")
-_NAME_RE = re.compile(r"^dockerai-[0-9a-f]{32}$")
+_NAME_RE = re.compile("^" + re.escape(NAME_PREFIX) + r"[0-9a-f]{32}$")
 _PIDS_RE = re.compile(r"^[1-9][0-9]*$")
 # Size 0 would mean "unbounded" to the kernel, and uid/gid 0 a root-owned mount: both excluded.
 _TMPFS_OPTIONS_RE = re.compile(
@@ -103,7 +103,7 @@ def _check_options(flags: set[str], values: dict[str, list[str]]) -> None:
     if missing:
         raise RunArgsError(f"missing required flag(s): {sorted(missing)}")
     if not _NAME_RE.match(_single(values, "--name")):
-        raise RunArgsError("container name must be dockerai-<sandbox id>")
+        raise RunArgsError(f"container name must be {NAME_PREFIX}<sandbox id>")
     match = _USER_RE.match(_single(values, "--user"))
     if not match or int(match[1]) == 0 or int(match[2]) == 0:
         raise RunArgsError("the sandbox user must be non-root uid:gid")
@@ -146,11 +146,11 @@ def _check_tmpfs(specs: list[str]) -> None:
 
 def _check_labels(specs: list[str]) -> None:
     # A second "=" makes the key ambiguous: "k=x=y" reads here as key "k", but Docker may store "k=x"
-    # (a create body with the key "dockerai.agent=x" would pass as "dockerai.agent"; F-001 AC-14).
+    # (a create body with the key "container-runner.agent=x" would pass as "container-runner.agent"; F-001 AC-14).
     if any(spec.count("=") != 1 for spec in specs):
         raise RunArgsError("label keys and values must not contain '='")
     labels = dict(spec.partition("=")[::2] for spec in specs)
     if len(labels) != len(specs) or set(labels) != set(REQUIRED_LABELS):
         raise RunArgsError("labels must be exactly the F-001 lifecycle set")
     if labels[MANAGED] != "1":
-        raise RunArgsError("dockerai.managed must be 1")
+        raise RunArgsError(f"{MANAGED} must be 1")

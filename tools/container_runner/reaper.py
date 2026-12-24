@@ -1,7 +1,7 @@
 """Reaper of orphan runner containers (F-001, "Reaper").
 
 Unlike upstream's reaper (``hermes-agent=1`` and ``status=exited``) it only removes containers
-labelled ``dockerai.managed=1`` and ``dockerai.agent=<agent>`` whose sandbox is not active in this
+labelled ``container-runner.managed=1`` and ``container-runner.agent=<agent>`` whose sandbox is not active in this
 process and that are older than the grace period.
 """
 

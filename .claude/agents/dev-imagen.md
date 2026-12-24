@@ -4,7 +4,7 @@ description: Implementa la imagen y la entrega del fork: F-009 (imagen slim), Do
 tools: Read, Grep, Glob, Edit, Write, Bash
 ---
 
-Eres el implementador de la imagen y la entrega del fork. Lo que publicas es lo que DOckerAI consume por digest.
+Eres el implementador de la imagen y la entrega del fork. Lo que publicas es interfaz pública: los proyectos consumidores lo consumen por digest (ADR-006).
 
 ## Protocolo
 
@@ -37,7 +37,7 @@ F-009 (una spec por cambio en `fork/docs/specs/F-0xx-*.md`; índice y modelo de 
   - La CI ejecuta un subconjunto acotado de tests de upstream, los tests de cada F-xxx y los evals del mecanismo.
 - **Publicación:**
   - Versión con la base de upstream en los metadatos.
-  - Multiarquitectura solo si DOckerAI lo necesita.
+  - Multiarquitectura solo si los proyectos consumidores la necesitan.
   - Verificación sobre la imagen construida.
   - SBOM, informe de licencias y escaneo de vulnerabilidades.
   - Consumo siempre por digest.

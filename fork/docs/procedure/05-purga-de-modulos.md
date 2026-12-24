@@ -8,7 +8,7 @@
 2. **Analizar dependencias:** generar el grafo de imports y confirmar que ningún código mantenido importa el área.
 3. **Revisar la cobertura:** identificar los tests del área (se eliminan) y los tests que la usan de forma indirecta (deben seguir pasando).
 4. **Eliminar** en la rama `purge/<area>`: código, tests, configuración, extras y documentación del área.
-5. **Verificar:** CI completa, evals del mecanismo y evals de DOckerAI.
+5. **Verificar:** CI completa y evals del mecanismo. Cada proyecto consumidor ejecuta sus evals al actualizar.
 6. **Actualizar** el mapa de rutas (`removed`) y `FORK_CHANGES.md`.
 7. **Un PR por área.** Nunca varias áreas en el mismo PR.
 

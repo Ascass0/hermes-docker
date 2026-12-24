@@ -8,11 +8,11 @@
 1. **Aviso automático** con el commit, las rutas y el aviso asociado, si existe.
 2. **Evaluar la exposición**
    - ¿Afecta a una ruta `kept` o `modified`?
-   - ¿Afecta a la configuración de DOckerAI (puertos expuestos, dashboard, API server, MCPs)?
+   - ¿Afecta a superficies que un despliegue puede exponer (puertos, dashboard, API server, MCPs)?
 3. **Port aislado:** rama `security/<id>`, solo con el fix, sin mezclarlo con otros cambios.
-4. **Verificación:** CI completa y evals del mecanismo. Los evals de DOckerAI pueden ejecutarse después del despliegue si el riesgo lo justifica.
+4. **Verificación:** CI completa y evals del mecanismo.
 5. **Publicación** de una imagen de parche ([procedimiento 06](06-publicacion-de-imagen.md)).
-6. **Despliegue** en DOckerAI actualizando el digest.
+6. **Actualización:** cada proyecto consumidor cambia el digest, ejecuta sus evals y despliega.
 7. **Registro** en `FORK_CHANGES.md` y en las notas de la versión.
 
 ## Si el fix entra en conflicto con un F-xxx

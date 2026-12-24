@@ -3,9 +3,10 @@
 - Estado: borrador
 - Fecha: 2026-12-03
 - Formato: compacto
-- ADRs: ADR-002
+- ADRs: ADR-002, ADR-006
 - Sustituye a: —
 - Seguridad: entrada externa (tráfico del objetivo), datos sensibles (capturas, clave de la CA), aislamiento de red entre tareas
+- Enmienda 2026-12-24: prefijo `container-runner` y «proyectos consumidores» ([ADR-006](../producto/ADR-006-herramienta-de-seguridad-de-proposito-general.md)); no cambia el sentido de ningún criterio.
 
 ## Contexto
 
@@ -19,7 +20,7 @@
 
 ## Fuera de alcance
 
-- Definir el scope: lo escribe un humano, en DOckerAI o en un fichero.
+- Definir el scope: lo escribe un humano, en un proyecto consumidor o en un fichero.
 - Una pasarela compartida por engagement: rompe el aislamiento entre tareas.
 
 ## Comportamiento
@@ -39,7 +40,7 @@ Pasarela por tarea que comparte el espacio de red con el sandbox:
 
 | Paso | Regla |
 |---|---|
-| 1 | El runner crea primero la pasarela (`dockerai.kind=egress`, `NET_ADMIN`), conectada a la red de salida del engine |
+| 1 | El runner crea primero la pasarela (`container-runner.kind=egress`, `NET_ADMIN`), conectada a la red de salida del engine |
 | 2 | Carga nftables: política `drop` en `OUTPUT`, allowlist de IPs/CIDR y puertos del scope, `limit rate` según `rate_limit`; con `record: l7`, redirección de 80/443 al proxy transparente |
 | 3 | DNS: el sandbox solo resuelve por el resolvedor de la pasarela; los dominios del scope se resuelven ahí y sus IPs se añaden a un set de nftables; un dominio fuera del scope no resuelve |
 | 4 | El sandbox se crea con `--network container:<pasarela>`, sin `NET_ADMIN` (`--cap-drop ALL` de F-001): no puede modificar las reglas. Los raw sockets (`NET_RAW`) también pasan por `OUTPUT` |
@@ -53,7 +54,7 @@ Origen del scope, interfaz `ScopeProvider`:
 | `get(engagement)` | Devuelve `{allow: [cidr\|dominio:puertos], deny: [...], window: {from, to}, rate_limit}` |
 | `version(engagement)` | Hash del scope vigente, registrado en F-015 |
 
-- Implementación incluida: `FileScopeProvider` (YAML por engagement, fuera de cualquier montaje del sandbox). DOckerAI puede aportar otra; la regla no cambia: solo escritura humana.
+- Implementación incluida: `FileScopeProvider` (YAML por engagement, fuera de cualquier montaje del sandbox). Un proyecto consumidor puede aportar otra; la regla no cambia: solo escritura humana.
 - `deny` prevalece sobre `allow`. Fuera de la ventana temporal, el scope es vacío.
 - Scope vacío o no disponible: los tipos con `mode: controlled` quedan no disponibles y salen del enum de `delegate_task`, con el mecanismo de F-010. Nunca se degrada a `none` en silencio ni a red abierta.
 

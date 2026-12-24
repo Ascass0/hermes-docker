@@ -3,9 +3,10 @@
 - Estado: borrador
 - Fecha: 2026-12-03
 - Formato: compacto
-- ADRs: ADR-002
+- ADRs: ADR-002, ADR-006
 - Sustituye a: —
 - Seguridad: autenticación (quién puede parar o reanudar), datos sensibles (separación entre clientes), acceso al daemon de Docker
+- Enmienda 2026-12-24: prefijo `container-runner` y «proyectos consumidores» ([ADR-006](../producto/ADR-006-herramienta-de-seguridad-de-proposito-general.md)); no cambia el sentido de ningún criterio.
 
 ## Contexto
 
@@ -19,14 +20,14 @@
 
 ## Fuera de alcance
 
-- Definir qué es un cliente o cómo se crea un engagement en el almacén de DOckerAI.
+- Definir qué es un cliente o cómo se crea un engagement en el almacén de un proyecto consumidor.
 - El scope de red: F-011.
 
 ## Comportamiento
 
 - Flag: `delegation.engagements.enabled` (por defecto `false`). Requiere F-001 y F-007.
 - Cada tarea delegada hereda el engagement activo de su agente (perfil o tarjeta del Kanban), resuelto por código.
-- Etiqueta nueva en F-001: `dockerai.engagement=<id>`. Se aplica también a MCPs (F-005), pasarelas de egreso (F-011) y volúmenes por tarea.
+- Etiqueta nueva en F-001: `container-runner.engagement=<id>`. Se aplica también a MCPs (F-005), pasarelas de egreso (F-011) y volúmenes por tarea.
 - Estados: `active`, `paused`, `halted`.
 
 | Estado | Efecto |
@@ -50,8 +51,8 @@
 
 ## Criterios de aceptación
 
-- **AC-01**: MIENTRAS `delegation.engagements.enabled` sea `false`, las llamadas a Docker DEBEN ser idénticas a F-001, sin la etiqueta `dockerai.engagement`.
-- **AC-02** [SEG]: CUANDO se crea un contenedor, una pasarela, un MCP o un volumen de una tarea, el runner DEBE etiquetarlo con `dockerai.engagement`.
+- **AC-01**: MIENTRAS `delegation.engagements.enabled` sea `false`, las llamadas a Docker DEBEN ser idénticas a F-001, sin la etiqueta `container-runner.engagement`.
+- **AC-02** [SEG]: CUANDO se crea un contenedor, una pasarela, un MCP o un volumen de una tarea, el runner DEBE etiquetarlo con `container-runner.engagement`.
 - **AC-03** [SEG]: CUANDO se ejecuta `halt` con el proceso del agente congelado (`SIGSTOP`), el sistema DEBE eliminar igualmente los contenedores del engagement.
 - **AC-04** [SEG]: CUANDO se ejecuta `halt` con N sandboxes en dos engines, el sistema DEBE dejar cero contenedores etiquetados en menos de 30 s.
 - **AC-05** [SEG]: SI un engagement está `halted`, ENTONCES el sistema NO DEBE conceder permisos tras reiniciar el agente.

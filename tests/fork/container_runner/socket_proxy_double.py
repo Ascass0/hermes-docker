@@ -72,7 +72,7 @@ class FakeDaemon:
         if method == "GET" and parts == ["containers", "json"]:
             return _respond(conn, 200, [{"Id": f"{index:064x}"} for index in range(self.managed_count)])
         if method == "GET" and parts[0] == "containers" and len(parts) == 3:
-            labels = {"dockerai.managed": "1"} if parts[1] in self.managed else {}
+            labels = {"container-runner.managed": "1"} if parts[1] in self.managed else {}
             exists = parts[1] in self.managed or parts[1] == UNMANAGED
             return _respond(conn, 200 if exists else 404, {"Config": {"Labels": labels}})
         if method == "GET" and parts[0] == "exec":
