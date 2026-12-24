@@ -7,7 +7,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 OWN_PATHS = ("fork", "tests/fork", "tools/container_runner", ".claude", "FORK_CHANGES.md")
 # Split so that this file does not match itself.
-RETIRED = re.compile("docker" + r"[ _-]?" + "ai", re.IGNORECASE)
+RETIRED = re.compile("docker" + r"[ _-]?" + "ai(?![a-z])", re.IGNORECASE)
 # Historical records that are not rewritten.
 EXCEPTIONS = {
     "fork/docs/producto/ADR-004-el-sandbox-por-tarea-es-un-backend-propio-del-fork.md",

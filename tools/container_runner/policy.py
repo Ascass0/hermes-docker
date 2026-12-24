@@ -15,11 +15,11 @@ from typing import Any
 
 from agent.terminal_env_provider import TerminalEnvironmentProvider
 from tools.container_runner.docker_args import WORKDIR
-from tools.container_runner.labels import NAME
+from tools.container_runner.labels import RUNNER_NAME
 from tools.container_runner.lifecycle import SandboxClosed
 from tools.terminal_scope import TerminalPolicyRefusal, TerminalPolicyUnavailable, get_terminal_scope
 
-BACKEND_NAME = f"{NAME.replace('-', '_')}_sandbox"
+BACKEND_NAME = f"{RUNNER_NAME.replace('-', '_')}_sandbox"
 _INHERITED_KEYS = ("TERMINAL_TIMEOUT",)
 
 

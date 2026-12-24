@@ -3,7 +3,7 @@
 - Estado: aprobada
 - Fecha: 2026-12-03
 - Formato: compacto
-- ADRs: —
+- ADRs: ADR-006
 - Sustituye a: —
 - Seguridad: datos sensibles (credenciales de MCP), acceso al daemon de Docker
 - Enmienda 2026-12-24: prefijo `container-runner` en lugar del anterior ([ADR-006](../producto/ADR-006-herramienta-de-seguridad-de-proposito-general.md)); no cambia el sentido de ningún criterio.

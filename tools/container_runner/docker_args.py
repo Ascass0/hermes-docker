@@ -9,9 +9,9 @@ from __future__ import annotations
 import re
 
 from tools.container_runner.contract import DIGEST_RE, Contract
-from tools.container_runner.labels import MANAGED, NAME, REQUIRED_LABELS
+from tools.container_runner.labels import MANAGED, RUNNER_NAME, REQUIRED_LABELS
 
-NAME_PREFIX = f"{NAME}-"
+NAME_PREFIX = f"{RUNNER_NAME}-"
 WORKDIR = "/work"
 TMP_SIZE = "256m"
 WORK_SIZE = "1g"

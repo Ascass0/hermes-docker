@@ -9,6 +9,8 @@ export HERMES_IMAGE=<imagen-del-agente>
 docker compose -f fork/deploy/compose.yaml up -d --build
 ```
 
+Actualización desde un prefijo anterior: antes de levantar este despliegue, baja el antiguo con su compose anterior (`docker compose ... down`) y elimina sus contenedores gestionados. Ni el reaper ni el proxy nuevos los ven, y el proxy antiguo seguiría con el socket montado.
+
 Configuración del agente:
 
 ```yaml

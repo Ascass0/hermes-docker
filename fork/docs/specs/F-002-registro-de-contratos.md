@@ -3,7 +3,7 @@
 - Estado: aprobada
 - Fecha: 2026-12-03
 - Formato: compacto
-- ADRs: —
+- ADRs: ADR-006
 - Sustituye a: —
 - Seguridad: entrada externa (contratos), claves bloqueadas por el agente
 - Enmienda 2026-12-24: el formato del contrato pasa a este repo ([ADR-006](../producto/ADR-006-herramienta-de-seguridad-de-proposito-general.md)).

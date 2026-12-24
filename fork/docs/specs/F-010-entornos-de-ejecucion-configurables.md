@@ -3,7 +3,7 @@
 - Estado: aprobada
 - Fecha: 2026-12-03
 - Formato: compacto
-- ADRs: —
+- ADRs: ADR-006
 - Sustituye a: —
 - Seguridad: aislamiento del sandbox (nivel mínimo), datos sensibles (credenciales TLS de engines remotos), claves bloqueadas
 - Enmienda 2026-12-24: prefijo `container-runner` y decisión sobre el bucle en el agente recogida en [ADR-006](../producto/ADR-006-herramienta-de-seguridad-de-proposito-general.md); no cambia el sentido de ningún criterio.

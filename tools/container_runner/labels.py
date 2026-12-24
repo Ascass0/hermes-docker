@@ -6,8 +6,8 @@ import re
 import uuid
 
 # Technical prefix of every runner identifier (ADR-006 decision 9).
-NAME = "container-runner"
-PREFIX = f"{NAME}."
+RUNNER_NAME = "container-runner"
+PREFIX = f"{RUNNER_NAME}."
 MANAGED = f"{PREFIX}managed"
 KIND = f"{PREFIX}kind"
 AGENT = f"{PREFIX}agent"

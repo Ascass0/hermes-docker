@@ -9,7 +9,7 @@
 
 - El fork es infraestructura para herramientas de búsqueda de vulnerabilidades ([ADR-006](../producto/ADR-006-herramienta-de-seguridad-de-proposito-general.md)), incluida la ciberseguridad ofensiva autorizada (pentesting, validación de hallazgos, auditoría). Fuente: [informe ARTEX](../10-uso-mixto-ciberseguridad.md).
 - ARTEX (AGPL-3.0) resuelve la coordinación en sesiones largas y la trazabilidad del tráfico, pero guarda el scope en una tabla que extrae el LLM y sus workers comparten entorno: el scope depende del modelo.
-- El fork ya aísla (F-001, F-010); le falta controlar adónde llega la red, qué se aprueba, cómo se para todo y cómo se audita.
+- El fork ya aísla (F-001; F-010 previsto); le falta controlar adónde llega la red, qué se aprueba, cómo se para todo y cómo se audita.
 - El fork es MIT: no admite código AGPL ([08](../08-licencias-y-marcas.md)).
 
 ## Decisión

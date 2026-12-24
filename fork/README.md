@@ -8,7 +8,7 @@ Fork de [NousResearch/hermes-agent](https://github.com/NousResearch/hermes-agent
 
 Ejecutar cada subagente en un contenedor Docker efímero definido por contrato, con hallazgos que se puedan justificar y control en tiempo real de los contenedores. Cada cambio se valora por si hace el entorno más optimizado, robusto o funcional para los proyectos consumidores.
 
-Aquí van los mecanismos genéricos, fuera del core de Hermes si es posible (plugin, skill o configuración); lo concreto de un caso de uso va en el proyecto consumidor ([01](docs/01-objetivo-y-alcance.md)). Lo demás (Agent Manager, contexto, memoria, Kanban) se mantiene y se sincroniza con upstream.
+Qué va en este repo y qué en cada proyecto consumidor: [01](docs/01-objetivo-y-alcance.md). Lo demás (Agent Manager, contexto, memoria, Kanban) se mantiene y se sincroniza con upstream.
 
 ## Qué cambia respecto a upstream
 

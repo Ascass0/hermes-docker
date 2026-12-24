@@ -3,7 +3,7 @@
 - Estado: borrador
 - Fecha: 2026-12-03
 - Formato: compacto
-- ADRs: ADR-002
+- ADRs: ADR-002, ADR-006
 - Sustituye a: —
 - Seguridad: datos sensibles (mezcla de datos entre engagements), entrada externa (argumentos del modelo)
 - Enmienda 2026-12-24: las responsabilidades externas pasan a «proyectos consumidores» ([ADR-006](../producto/ADR-006-herramienta-de-seguridad-de-proposito-general.md)); no cambia el sentido de ningún criterio.

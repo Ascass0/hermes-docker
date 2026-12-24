@@ -3,7 +3,7 @@
 - Estado: aprobada
 - Fecha: 2026-12-03
 - Formato: compacto
-- ADRs: —
+- ADRs: ADR-006
 - Sustituye a: —
 - Seguridad: entrada externa (contenido de `/output`), datos sensibles (`/input`), aislamiento entre tareas
 - Enmienda 2026-12-24: prefijo `container-runner` en lugar del anterior ([ADR-006](../producto/ADR-006-herramienta-de-seguridad-de-proposito-general.md)); no cambia el sentido de ningún criterio.

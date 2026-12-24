@@ -3,7 +3,7 @@
 - Estado: borrador
 - Fecha: 2026-12-03
 - Formato: compacto
-- ADRs: ADR-002
+- ADRs: ADR-002, ADR-006
 - Sustituye a: —
 - Seguridad: entrada externa (tráfico del objetivo), datos sensibles (capturas, clave de la CA), aislamiento de red entre tareas
 - Enmienda 2026-12-24: prefijo `container-runner` y «proyectos consumidores» ([ADR-006](../producto/ADR-006-herramienta-de-seguridad-de-proposito-general.md)); no cambia el sentido de ningún criterio.
