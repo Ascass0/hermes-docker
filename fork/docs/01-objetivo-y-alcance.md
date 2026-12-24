@@ -27,11 +27,7 @@ Un cambio aporta valor si hace el entorno más optimizado, robusto o funcional p
 - El bucle del agente, el sistema de contexto, la memoria y el Kanban: se mantienen como en upstream.
 - En cada proyecto consumidor: contratos, subagentes, imágenes, MCPs y skills concretos; despliegue, scope y datos de cada engagement; evals de calidad; almacén de hechos; coordinación de sesiones largas; planificación por eventos; visores y análisis del registro de auditoría.
 
-Un mecanismo genérico va en este repo, fuera del core si es posible (plugin, skill o configuración); lo concreto de un caso de uso va en el proyecto consumidor.
-
-## Interfaz pública
-
-La configuración, los formatos, las etiquetas y la imagen que usan los proyectos consumidores son interfaz pública: un cambio incompatible se declara en el changelog. La forma de instalar el fork como librería se decidirá aparte.
+El criterio de reparto y la interfaz pública los fija [ADR-006](producto/ADR-006-herramienta-de-seguridad-de-proposito-general.md).
 
 ## Principio rector
 

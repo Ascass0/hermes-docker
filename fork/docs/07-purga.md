@@ -20,7 +20,7 @@ Se juzgan por su valor para el [objetivo](01-objetivo-y-alcance.md): se elimina 
 - Skills empaquetadas ajenas a la búsqueda de vulnerabilidades y al trabajo con código.
 - Bot Screen.
 
-El navegador no es candidato: está previsto que F-011 cubra su control de red.
+El navegador no es candidato: sirve para analizar aplicaciones web. Ninguna spec controla todavía su red.
 
 Los entornos de RL y benchmark se evalúan aparte: pueden ser útiles para los evals.
 
