@@ -19,7 +19,7 @@ IMAGE_ENV = ["PATH=/usr/local/bin:/usr/bin:/bin", "LANG=C.UTF-8"]
 
 def good_inspect():
     return {
-        "Name": f"/dockerai-{SID}",
+        "Name": f"/container-runner-{SID}",
         "Config": {"Image": DIGEST, "Labels": dict(LABELS), "User": "1000:1000",
                    "Env": list(IMAGE_ENV)},
         "HostConfig": {
@@ -50,7 +50,7 @@ def _set(path, value):
 
 
 def _extra_label(doc):
-    doc["Config"]["Labels"]["dockerai.extra"] = "x"
+    doc["Config"]["Labels"]["container-runner.extra"] = "x"
 
 
 def _wrong_managed_label(doc):

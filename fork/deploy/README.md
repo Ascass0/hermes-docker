@@ -1,6 +1,6 @@
 # Despliegue de referencia del proxy del socket
 
-Ver ADR-005 y la «Segunda entrega» de F-001. Solo `socket-proxy` monta el socket del daemon; el agente comparte con él el volumen `dockerai-proxy` y habla con `proxy.sock`.
+Ver ADR-005 y la «Segunda entrega» de F-001. Solo `socket-proxy` monta el socket del daemon; el agente comparte con él el volumen `container-runner-proxy` y habla con `proxy.sock`.
 
 ```sh
 export DOCKER_GID=$(stat -c %g /var/run/docker.sock)
@@ -15,7 +15,7 @@ Configuración del agente:
 delegation:
   container_runner:
     enabled: true
-    docker_host: unix:///run/dockerai/proxy.sock
+    docker_host: unix:///run/container-runner/proxy.sock
 ```
 
 El proxy no tiene red, corre como usuario 10001, con sistema de ficheros de solo lectura y sin capacidades.

@@ -99,10 +99,12 @@ def _no_eval_containers_left():
     yield
     if os.environ.get("FORK_EVALS") != "1" or not _docker_usable():
         return
-    ids = docker("ps", "-a", "-q", "--filter", "label=dockerai.managed=1", "--filter", EVAL_LABEL).stdout.split()
+    ids = docker("ps", "-a", "-q", "--filter", "label=container-runner.managed=1",
+                 "--filter", EVAL_LABEL).stdout.split()
     if ids:
         docker("rm", "-f", *ids)
-    left = docker("ps", "-a", "-q", "--filter", "label=dockerai.managed=1", "--filter", EVAL_LABEL).stdout.split()
+    left = docker("ps", "-a", "-q", "--filter", "label=container-runner.managed=1",
+                 "--filter", EVAL_LABEL).stdout.split()
     proxies = docker("ps", "-a", "-q", "--filter", PROXY_LABEL).stdout.split()
     if proxies:
         docker("rm", "-f", *proxies)
