@@ -6,6 +6,7 @@
 - ADRs: —
 - Sustituye a: —
 - Seguridad: aislamiento del sandbox (nivel mínimo), datos sensibles (credenciales TLS de engines remotos), claves bloqueadas
+- Enmienda 2026-12-24: prefijo `container-runner` y decisión sobre el bucle en el agente recogida en [ADR-006](../producto/ADR-006-herramienta-de-seguridad-de-proposito-general.md); no cambia el sentido de ningún criterio.
 
 ## Contexto
 
@@ -136,7 +137,7 @@ El runner usa siempre esta interfaz, aunque hoy solo exista `docker`:
 | `exec(sandbox, cmd)` | Ejecuta una tool y devuelve su salida; no interactivo |
 | `collect(task)` | Recoge `/output` con el sandbox ya detenido |
 | `destroy(sandbox)` | Elimina el sandbox y sus recursos asociados |
-| `list_managed(engine)` | Lista los sandboxes con `dockerai.managed=1`, para el reaper |
+| `list_managed(engine)` | Lista los sandboxes con `container-runner.managed=1`, para el reaper |
 
 - Si upstream ya tiene una abstracción equivalente en sus backends de terminal, se reutiliza en lugar de crear una nueva (ver [validación inicial](../procedure/07-validacion-inicial.md)).
 
@@ -144,7 +145,7 @@ El runner usa siempre esta interfaz, aunque hoy solo exista `docker`:
 
 Un backend nuevo (por ejemplo, Docker Sandboxes `sbx` o un sandbox en la nube) solo se acepta si cumple todo lo siguiente:
 
-1. Ejecución de comandos **no interactiva y programable**, compatible con el bucle en el agente ([ADR-0002 de DOckerAI](https://github.com/Ascass0/DOckerAI/blob/main/docs/decisions/0002-bucle-del-subagente-en-el-agente.md)).
+1. Ejecución de comandos **no interactiva y programable**, compatible con el bucle en el agente ([ADR-006](../producto/ADR-006-herramienta-de-seguridad-de-proposito-general.md)).
 2. Creación y destrucción **efímeras por tarea**.
 3. Listado de instancias gestionadas, para el reaper.
 4. `/input` en solo lectura y `/output` recogible tras la ejecución.

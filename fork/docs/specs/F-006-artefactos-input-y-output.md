@@ -6,6 +6,7 @@
 - ADRs: —
 - Sustituye a: —
 - Seguridad: entrada externa (contenido de `/output`), datos sensibles (`/input`), aislamiento entre tareas
+- Enmienda 2026-12-24: prefijo `container-runner` en lugar del anterior ([ADR-006](../producto/ADR-006-herramienta-de-seguridad-de-proposito-general.md)); no cambia el sentido de ningún criterio.
 
 ## Contexto
 
@@ -21,7 +22,7 @@
 
 ## Comportamiento
 
-- Almacenamiento: volumen con nombre `dockerai-artifacts`; sin bind mounts.
+- Almacenamiento: volumen con nombre `container-runner-artifacts`; sin bind mounts.
 - Estructura: `/artifacts/<task-id>/input` y `/artifacts/<task-id>/output`.
 
 | Contenedor | Monta | Modo |

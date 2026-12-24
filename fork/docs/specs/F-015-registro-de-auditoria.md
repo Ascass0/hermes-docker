@@ -6,6 +6,7 @@
 - ADRs: ADR-002
 - Sustituye a: —
 - Seguridad: datos sensibles (datos del objetivo), integridad de la evidencia
+- Enmienda 2026-12-24: las responsabilidades externas pasan a «proyectos consumidores» ([ADR-006](../producto/ADR-006-herramienta-de-seguridad-de-proposito-general.md)); no cambia el sentido de ningún criterio.
 
 ## Contexto
 
@@ -19,7 +20,7 @@
 ## Fuera de alcance
 
 - Guardar la salida completa de los comandos: se referencia por hash si se guarda como artefacto.
-- Visores y análisis del log: DOckerAI.
+- Visores y análisis del log: proyectos consumidores.
 
 ## Comportamiento
 

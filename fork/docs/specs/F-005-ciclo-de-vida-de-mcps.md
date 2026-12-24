@@ -6,6 +6,7 @@
 - ADRs: —
 - Sustituye a: —
 - Seguridad: datos sensibles (credenciales de MCP), acceso al daemon de Docker
+- Enmienda 2026-12-24: prefijo `container-runner` en lugar del anterior ([ADR-006](../producto/ADR-006-herramienta-de-seguridad-de-proposito-general.md)); no cambia el sentido de ningún criterio.
 
 ## Contexto
 
@@ -25,7 +26,7 @@
 - Los MCPs de un agente se declaran en su configuración. El modelo nunca decide qué arrancar.
 - Un MCP en contenedor se arranca en la primera llamada a una de sus tools y se para tras `idle_ttl` de inactividad.
 - Si el agente se detiene, se paran sus MCPs.
-- Etiquetas: `dockerai.managed=1`, `dockerai.kind=mcp`, `dockerai.agent`, `dockerai.mcp`. El reaper limpia los huérfanos.
+- Etiquetas: `container-runner.managed=1`, `container-runner.kind=mcp`, `container-runner.agent`, `container-runner.mcp`. El reaper limpia los huérfanos.
 - Dos agentes que comparten un MCP con credenciales distintas tienen cada uno su instancia.
 - Las credenciales de cada MCP tienen el alcance mínimo y se inyectan solo en el contenedor del MCP.
 - El arranque pasa por el mismo proxy del socket que F-001, con una allowlist de imágenes MCP declaradas.

@@ -23,11 +23,12 @@
 4. **Verificación**
    1. CI completa del fork.
    2. Evals del mecanismo.
-   3. Evals de DOckerAI contra la imagen candidata.
 5. **Cierre**
    1. Actualizar la cabecera de `FORK_CHANGES.md` (base y fecha).
    2. PR con resumen: aplicados, adaptados, descartados y motivos.
    3. Tras el merge, tag `upstream-sync-YYYYMMDD`.
+
+Cada proyecto consumidor ejecuta sus propios evals al actualizar.
 
 ## Criterio de éxito
 

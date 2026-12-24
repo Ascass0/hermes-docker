@@ -20,6 +20,6 @@
 - GPL y AGPL obligarían a cambiar la licencia del conjunto: no se integran sin una decisión explícita.
 - El origen y la licencia se registran en `FORK_CHANGES.md`.
 
-## Nombre del proyecto final
+## Marca Docker
 
-"Docker" es una marca registrada de Docker Inc., que ha usado "Docker AI" para un producto propio. Si DOckerAI se publica o se comercializa, se renombra antes.
+"Docker" es una marca registrada de Docker Inc. Aquí se usa para referirse a su software; antes de publicar o comercializar un nombre de producto que la incorpore, se revisa.
