@@ -4,8 +4,8 @@
 
 | Nivel | Pregunta | Dónde |
 |---|---|---|
-| Fork | ¿El cambio funciona y no rompe nada? | CI del fork |
-| DOckerAI | ¿El cambio mejora los agentes? | Evals de DOckerAI |
+| Fork | ¿El mecanismo funciona y no rompe nada? | Tests y evals de este repo |
+| Proyecto consumidor | ¿El cambio mejora sus agentes? | Evals de calidad de cada proyecto consumidor |
 
 ## CI del fork
 
@@ -61,10 +61,12 @@ Verifican el comportamiento del runner con contenedores reales:
 | Auditoría (F-015) | Cada `exec` deja un par `start/end` y una línea alterada rompe la cadena |
 | Aprobación (F-012) | Se respeta el orden de las reglas, el timeout deniega y un contrato no relaja al agente |
 
-### Integración con DOckerAI
+## Criterio de publicación
 
-Los cambios F-011 a F-015 no se publican sin los evals de aislamiento de red y de engagements ([10](10-uso-mixto-ciberseguridad.md)). Antes de publicar una versión, la CI del fork dispara los evals de DOckerAI contra la imagen candidata y compara con la línea base. Una regresión bloquea la publicación.
+Publicar una versión depende solo de los tests y evals de este repo ([ADR-006](producto/ADR-006-herramienta-de-seguridad-de-proposito-general.md)). Una regresión en ellos bloquea la publicación. Los cambios F-011 a F-015 no se publican sin que pasen los evals de aislamiento de red y de engagements ([10](10-uso-mixto-ciberseguridad.md)).
+
+Cada proyecto consumidor ejecuta sus propios evals al actualizar.
 
 ## Métricas por cambio
 
-Cada cambio del fork va detrás de un flag, lo que permite ejecutar los evals de DOckerAI con y sin el cambio y medir su efecto aislado.
+Cada cambio del fork va detrás de un flag: cada proyecto consumidor puede ejecutar sus evals con y sin el cambio y medir su efecto aislado.
