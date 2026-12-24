@@ -9,7 +9,7 @@ from tools.container_runner import (
 )
 
 DIGEST = "img@sha256:" + "ab" * 32
-HOST = "unix:///run/dockerai/proxy.sock"
+HOST = "unix:///run/container-runner/proxy.sock"
 
 
 def _patch_section(monkeypatch, section):

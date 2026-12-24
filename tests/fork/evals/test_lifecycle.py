@@ -18,12 +18,12 @@ def test_container_exists_with_digest_labels_and_hardening(eval_image, socket_pr
         assert info["State"]["Running"] is True
         assert info["Config"]["Image"] == eval_image
         labels = info["Config"]["Labels"]
-        assert labels["dockerai.managed"] == "1"
-        assert labels["dockerai.kind"] == "subagent"
-        assert labels["dockerai.agent"] == "fork-eval"
-        assert labels["dockerai.task-id"] == "lifecycle-inspect"
-        assert labels["dockerai.sandbox-id"] == sandbox.sandbox_id
-        assert {"dockerai.subagent", "dockerai.engine", "dockerai.runtime"} <= set(labels)
+        assert labels["container-runner.managed"] == "1"
+        assert labels["container-runner.kind"] == "subagent"
+        assert labels["container-runner.agent"] == "fork-eval"
+        assert labels["container-runner.task-id"] == "lifecycle-inspect"
+        assert labels["container-runner.sandbox-id"] == sandbox.sandbox_id
+        assert {"container-runner.subagent", "container-runner.engine", "container-runner.runtime"} <= set(labels)
         host = info["HostConfig"]
         assert host["CapDrop"] == ["ALL"]
         assert any(opt.startswith("no-new-privileges") for opt in host["SecurityOpt"])

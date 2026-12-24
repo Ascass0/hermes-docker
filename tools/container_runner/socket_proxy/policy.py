@@ -105,7 +105,7 @@ class _Denied(Exception):
 def decide(method: str, target: str, body: bytes | None, *, is_managed: IsManaged) -> Decision:
     """Allow or deny one Engine API request; ``target`` is the raw request target (path and query).
 
-    ``is_managed(ref)`` must return True only for containers labelled ``dockerai.managed=1``; the caller
+    ``is_managed(ref)`` must return True only for containers labelled ``container-runner.managed=1``; the caller
     owns its I/O and must treat an exception from it as a denial.
     """
     try:
@@ -273,7 +273,7 @@ def _create(match: re.Match[str], query: Mapping[str, str], body: bytes, is_mana
 
 
 def _check_create_labels(config: Mapping[str, Any]) -> None:
-    """Exact label set on the dict itself: a key such as ``dockerai.agent=x`` would read as another key
+    """Exact label set on the dict itself: a key such as ``container-runner.agent=x`` would read as another key
     once flattened into ``--label=k=v`` (F-001 AC-14)."""
     labels = _text_map(config, "Labels")
     if any(char in item for pair in labels.items() for item in pair for char in _LABEL_FORBIDDEN):

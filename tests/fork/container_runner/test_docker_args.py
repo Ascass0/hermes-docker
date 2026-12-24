@@ -125,7 +125,7 @@ def test_check_rejects_tmpfs_without_limit_and_missing_label():
 def test_distinct_sandbox_ids_give_distinct_names_and_labels():
     one, two = _args(task_id="a/b", sandbox_id="1" * 32), _args(task_id="a:b", sandbox_id="2" * 32)
     assert one != two
-    assert f"--name=dockerai-{'1' * 32}" in one and f"--name=dockerai-{'2' * 32}" in two
+    assert f"--name=container-runner-{'1' * 32}" in one and f"--name=container-runner-{'2' * 32}" in two
     assert f"--label={lb.TASK_ID}=a_b" in one and f"--label={lb.TASK_ID}=a_b" in two
     assert f"--label={lb.SANDBOX_ID}={'1' * 32}" in one
 
@@ -139,7 +139,8 @@ def test_runtime_flag_only_when_not_default():
 
 # verifies: F-001/AC-14
 def test_check_rejects_a_label_key_with_an_equals_sign():
-    # F-001: "--label=dockerai.agent=x=y" must not pass as the key dockerai.agent (the daemon may store "dockerai.agent=x").
+    # F-001: "--label=container-runner.agent=x=y" must not pass as the key
+    # container-runner.agent (the daemon may store "container-runner.agent=x").
     args = _args()
     smuggled = [f"--label={lb.AGENT}=x=y" if a.startswith(f"--label={lb.AGENT}=") else a for a in args]
     with pytest.raises(da.RunArgsError, match="must not contain '='"):

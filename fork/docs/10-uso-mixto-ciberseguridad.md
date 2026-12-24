@@ -1,8 +1,8 @@
-# 10 · Uso mixto con ciberseguridad
+# 10 · Control para ciberseguridad
 
-El sistema pasa a un uso mixto que incluye ciberseguridad autorizada (pentesting, validación de hallazgos, auditoría). El fork ya aísla (F-001, F-010); para uso ofensivo le falta **control**: adónde llega la red de un sandbox, qué comandos requieren aprobación, cómo se para todo de inmediato y cómo se audita.
+La ciberseguridad autorizada (pentesting, validación de hallazgos, auditoría) es el objetivo del fork ([01](01-objetivo-y-alcance.md), [ADR-006](producto/ADR-006-herramienta-de-seguridad-de-proposito-general.md)). El fork aísla cada tarea (F-001; F-010 previsto); para uso ofensivo hace falta además **control**: adónde llega la red de un sandbox, qué comandos requieren aprobación, cómo se para todo de inmediato y cómo se audita.
 
-Fuente: informe «hermes-fork: mejoras inspiradas en ARTEX» (2026-11-23). Decisión: [ADR-002](producto/ADR-002-el-scope-de-un-engagement-es-una-propiedad-de-la-red.md). La parte que no toca el core (almacén de hechos, planificación por eventos, subagentes de seguridad, evals) pertenece a DOckerAI (principio de fork mínimo).
+Fuente: informe «hermes-fork: mejoras inspiradas en ARTEX» (2026-11-23). Decisión: [ADR-002](producto/ADR-002-el-scope-de-un-engagement-es-una-propiedad-de-la-red.md). Los mecanismos de control, el formato del registro de auditoría y sus evals son de este repo. El almacén de hechos, la planificación por eventos, los subagentes de seguridad, los evals de calidad y los visores o análisis del registro son de cada proyecto consumidor.
 
 **Principio:** el scope es una propiedad de la red, no del prompt. Si un destino no es alcanzable desde el sandbox, no hay inyección de prompt que lo haga alcanzable.
 
@@ -32,17 +32,19 @@ Todos van detrás de un flag desactivado por defecto; con el flag desactivado el
 ## Orden de implementación
 
 ```
-F-013 ──┬──▶ F-015 ──▶ F-011 ──▶ F-012
-        └──▶ F-014 (solo si la validación lo exige)
+F-001 + F-007 ──▶ F-013 ──▶ F-014 (solo si la validación lo exige)
+F-001 + F-006 ──▶ F-015
+F-013 + F-015 ──▶ F-011
+F-001 + F-015 ──▶ F-012
 ```
 
-1. F-013: barato, sin dependencias, da la parada de emergencia desde el primer día.
+1. F-013: requiere F-001 y F-007; barato, da la parada de emergencia.
 2. F-015: sin él, F-011 y F-012 no tienen dónde dejar evidencia.
 3. F-011: el de mayor coste y valor. Empezar por la prueba de concepto de `--network container:` en `runc`, `runsc` y `kata`.
 4. F-014: solo si Hermes no permite fijar argumentos MCP por configuración.
 5. F-012: el último; es el que menos seguridad real aporta.
 
-Criterio de publicación: ningún cambio de la serie se publica sin que pasen los evals de aislamiento de red y de engagements de DOckerAI ([04](04-medicion-y-ci.md)).
+Criterio de publicación: ningún cambio de la serie se publica sin que pasen los evals de aislamiento de red y de engagements de este repo ([04](04-medicion-y-ci.md)).
 
 ## Riesgos globales
 
@@ -50,7 +52,7 @@ Criterio de publicación: ningún cambio de la serie se publica sin que pasen lo
 |---|---|---|
 | Un runtime filtra tráfico fuera de las reglas de la pasarela | Ataque fuera de scope: incidente legal | Evals de aislamiento por runtime; sin marca `controlled` no hay uso |
 | Usar F-012 como frontera de seguridad | Falsa sensación de control | Documentarlo en la spec y el README; la frontera es F-011 |
-| Crecimiento del fork y conflictos con upstream | Coste de sincronización | Flags, interfaces (`ScopeProvider`) y la máxima lógica en DOckerAI |
+| Crecimiento del fork y conflictos con upstream | Coste de sincronización | Flags, interfaces (`ScopeProvider`) y la máxima lógica fuera del core |
 | Uso no autorizado | Legal y reputacional | Sin scope no hay red `controlled`; el scope exige un humano y una ventana; auditoría encadenada |
 | Una pasarela por tarea | Latencia y capacidad | Medir y ajustar `weight` en F-007 |
 

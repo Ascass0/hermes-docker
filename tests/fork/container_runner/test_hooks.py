@@ -15,7 +15,7 @@ from tools.terminal_scope import TerminalPolicyRefusal, get_terminal_scope, rese
 from tests.fork.container_runner.test_lifecycle import FakeCapacity, FakeDocker
 
 DIGEST = "img@sha256:" + "ab" * 32
-HOST = "unix:///run/dockerai/proxy.sock"
+HOST = "unix:///run/container-runner/proxy.sock"
 HEAVY_MODULES = ("tools.container_runner.lifecycle", "tools.container_runner.sandbox",
                  "tools.container_runner.policy", "tools.container_runner.reaper",
                  "tools.container_runner.docker_cli")
@@ -105,7 +105,7 @@ def provider_registration():
     from agent import terminal_env_registry
     yield
     if hooks._provider is not None:
-        terminal_env_registry.restore_registration("dockerai_sandbox", hooks._provider, None)
+        terminal_env_registry.restore_registration("container_runner_sandbox", hooks._provider, None)
         hooks._provider = None
 
 
@@ -119,7 +119,7 @@ def _assert_released(env, child):
     assert len(names) == 1
     assert ["rm", "-f", names[0]] in env.docker.calls
     assert env.capacity.released == env.capacity.acquired and len(env.capacity.acquired) == 1
-    assert names[0].removeprefix("dockerai-") not in registry.active_ids()
+    assert names[0].removeprefix("container-runner-") not in registry.active_ids()
     assert hooks._bindings == {}
     assert tt.resolve_task_overrides(child.seen.get("task_id", "")) == {}
     assert get_terminal_scope() is None
@@ -390,7 +390,7 @@ def test_worker_that_read_the_policy_before_poisoning_cannot_run_or_recreate(ena
     poisoned.set()
     thread.join(timeout=30)
 
-    assert outcome["backend"] == "dockerai_sandbox"
+    assert outcome["backend"] == "container_runner_sandbox"
     assert isinstance(outcome["create"], lifecycle.SandboxClosed)
     assert isinstance(outcome["execute"], lifecycle.SandboxClosed), outcome["execute"]
     new_verbs = enabled.docker.verbs()[len(verbs_before):]

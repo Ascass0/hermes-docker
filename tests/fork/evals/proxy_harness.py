@@ -14,8 +14,8 @@ from pathlib import Path
 
 from tests.fork.evals.helpers import docker
 
-PROXY_IMAGE = "dockerai-socket-proxy:dev"
-PROXY_LABEL_KEY = "dockerai.evals-proxy"  # deliberately not dockerai.managed: the harness owns it
+PROXY_IMAGE = "container-runner-socket-proxy:dev"
+PROXY_LABEL_KEY = "container-runner.evals-proxy"  # deliberately not container-runner.managed: the harness owns it
 PROXY_LABEL = f"label={PROXY_LABEL_KEY}=1"
 PROXY_SOCKET = "proxy.sock"  # the name must not contain "docker.sock" (the contract refuses it)
 UPSTREAM_SOCKET = "/var/run/docker-upstream.sock"
@@ -62,8 +62,8 @@ def _run_args(name: str, directory: str, upstream: str) -> list[str]:
         # to the socket it creates in the shared directory. The reference deployment keeps the image user.
         f"--user={os.getuid()}:{os.getgid()}", f"--group-add={st.st_gid}",
         "--network=none", "--read-only", "--cap-drop=ALL", "--security-opt=no-new-privileges",
-        "--tmpfs=/tmp", f"--volume={upstream}:{UPSTREAM_SOCKET}", f"--volume={directory}:/run/dockerai",
-        PROXY_IMAGE, "--listen", f"/run/dockerai/{PROXY_SOCKET}", "--upstream", UPSTREAM_SOCKET,
+        "--tmpfs=/tmp", f"--volume={upstream}:{UPSTREAM_SOCKET}", f"--volume={directory}:/run/container-runner",
+        PROXY_IMAGE, "--listen", f"/run/container-runner/{PROXY_SOCKET}", "--upstream", UPSTREAM_SOCKET,
     ]
 
 
@@ -97,7 +97,7 @@ def start_proxy() -> ProxyHandle:
     upstream = daemon_socket()
     ensure_image()
     directory = tempfile.mkdtemp(prefix="dkp-", dir="/tmp")  # short: AF_UNIX paths are limited to ~104 chars
-    handle = ProxyHandle(directory, f"dockerai-evals-proxy-{uuid.uuid4().hex[:12]}",
+    handle = ProxyHandle(directory, f"container-runner-evals-proxy-{uuid.uuid4().hex[:12]}",
                          f"unix://{directory}/{PROXY_SOCKET}")
     try:
         started = docker(*_run_args(handle.container, directory, upstream))

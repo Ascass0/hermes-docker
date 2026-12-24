@@ -14,7 +14,7 @@ from tools.container_runner.docker_args import NAME_PREFIX
 from tools.container_runner.lifecycle import Sandbox, create_sandbox
 
 EVAL_AGENT = "fork-eval"
-EVAL_LABEL = f"label=dockerai.agent={EVAL_AGENT}"
+EVAL_LABEL = f"label=container-runner.agent={EVAL_AGENT}"
 POLL_SECONDS = 10
 
 

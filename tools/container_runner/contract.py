@@ -8,6 +8,8 @@ import re
 from dataclasses import dataclass
 from typing import Any, Mapping
 
+from tools.container_runner.labels import NAME
+
 DIGEST_RE = re.compile(r"\S+@sha256:[0-9a-f]{64}")
 MEMORY_RE = re.compile(r"([0-9]+(?:\.[0-9]+)?)([bkmgtp])?b?", re.IGNORECASE)
 
@@ -43,7 +45,7 @@ def validate_docker_host(value: Any) -> str:
     """
     if not isinstance(value, str) or not value:
         raise ContractError(f"{_HOST_KEY} is required: set it to the proxy socket, "
-                            "e.g. unix:///run/dockerai/proxy.sock")
+                            f"e.g. unix:///run/{NAME}/proxy.sock")
     if not value.startswith("unix://"):
         raise ContractError(f"{_HOST_KEY} must be a unix:// socket (tcp, ssh, npipe and fd are not accepted), "
                             f"got {value!r}")

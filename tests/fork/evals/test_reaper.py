@@ -15,7 +15,7 @@ def _manual(image: str, agent: str, tag: str) -> str:
     sandbox_id = labels.new_sandbox_id()
     found = labels.build_labels(agent=agent, subagent="default", task_id=tag, sandbox_id=sandbox_id,
                                 engine="local", runtime="default")
-    args = ["run", "-d", "--pull=never", "--network=none", f"--name=dockerai-evals-{sandbox_id}"]
+    args = ["run", "-d", "--pull=never", "--network=none", f"--name=container-runner-evals-{sandbox_id}"]
     args += [f"--label={key}={value}" for key, value in found.items()]
     result = docker(*args, image, "sleep", "infinity")
     assert result.returncode == 0, result.stderr

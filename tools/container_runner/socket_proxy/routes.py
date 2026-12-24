@@ -9,7 +9,7 @@ from __future__ import annotations
 import re
 
 MAX_BODY_BYTES = 64 * 1024
-# Safety ceiling, not a capacity setting: the proxy denies a create once this many ``dockerai.managed=1``
+# Safety ceiling, not a capacity setting: the proxy denies a create once this many ``container-runner.managed=1``
 # containers exist, so a client that bypasses the runner's CapacityProvider cannot exhaust the host.
 # Concurrent creates may each see room, so the ceiling can be exceeded by the in-flight creates.
 MAX_MANAGED_CONTAINERS = 64
