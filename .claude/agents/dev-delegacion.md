@@ -25,11 +25,11 @@ Eres el implementador de la delegación del fork de Hermes: lo que el modelo pue
 
 ## Ámbito
 
-F-002, F-003, F-004 y F-008 (una spec por cambio en `fork/docs/specs/F-0xx-*.md`; índice y modelo de ejecución en `fork/docs/02-cambios-sobre-upstream.md`). El formato del contrato se especifica en DOckerAI: https://github.com/Ascass0/DOckerAI/blob/main/docs/specs/subagent-contract.md
+F-002, F-003, F-004 y F-008 (una spec por cambio en `fork/docs/specs/F-0xx-*.md`; índice y modelo de ejecución en `fork/docs/02-cambios-sobre-upstream.md`). El formato del contrato se define en este repo (ADR-006) y es interfaz pública para los proyectos consumidores.
 
 ## Conocimiento del dominio
 
-- **El bucle del subagente sigue en el contenedor del agente** (ADR-0002 de DOckerAI). Solo la **ejecución** de las tools va al sandbox. No muevas el bucle ni metas credenciales en el sandbox.
+- **El bucle del subagente sigue en el contenedor del agente** (ADR-006). Solo la **ejecución** de las tools va al sandbox. No muevas el bucle ni metas credenciales en el sandbox.
 - **Localiza antes de cambiar:** la implementación de `delegate_task`, cómo se construye el schema de las tools y cómo se filtran los toolsets. Engancha ahí con el mínimo cambio.
 - **Contratos (F-002):**
   - Se validan contra el esquema **al arrancar**; uno inválido impide el arranque con un error que indica fichero y campo (fail-fast).

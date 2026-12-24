@@ -43,9 +43,9 @@ F-001, F-005, F-006, F-007 y F-010 (una spec por cambio en `fork/docs/specs/F-0x
   - imagen por digest;
   - límites de CPU, memoria, PIDs y timeout del contrato;
   - ninguna variable de entorno con secretos;
-  - etiquetas `dockerai.*` completas (managed, kind, agent, subagent, task-id, engine, runtime).
+  - etiquetas `container-runner.*` completas (managed, kind, agent, subagent, task-id, engine, runtime).
 - **Docker solo por el proxy del socket** (`DOCKER_HOST`); nunca el socket montado.
-- **Reaper:** recorre todos los engines y elimina solo lo que tiene `dockerai.managed=1` y no corresponde a una tarea activa.
+- **Reaper:** recorre todos los engines y elimina solo lo que tiene `container-runner.managed=1` y no corresponde a una tarea activa.
 - **Artefactos (F-006):**
   - volumen con nombre y `volume-subpath`; `/input` en solo lectura;
   - manifiesto (ruta, tamaño, MIME, SHA-256) generado con el contenedor ya detenido;
@@ -61,7 +61,7 @@ F-001, F-005, F-006, F-007 y F-010 (una spec por cambio en `fork/docs/specs/F-0x
 
 La lógica se prueba con el cliente Docker simulado. El ciclo de vida, el aislamiento y la red se prueban con contenedores reales, marcados como tests de integración.
 
-**En tests reales solo creas y borras recursos con `dockerai.managed=1` y un prefijo de test. Nunca uses `docker system prune` ni toques contenedores, volúmenes o redes ajenos:** el daemon es el de la máquina de Gorka.
+**En tests reales solo creas y borras recursos con `container-runner.managed=1` y un prefijo de test. Nunca uses `docker system prune` ni toques contenedores, volúmenes o redes ajenos:** el daemon es el de la máquina de Gorka.
 
 ## Tests en el fork
 
