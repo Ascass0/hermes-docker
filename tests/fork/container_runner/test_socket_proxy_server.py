@@ -247,6 +247,16 @@ def test_listen_socket_is_created_with_mode_0660(env):
     assert stat.S_ISSOCK(mode) and stat.S_IMODE(mode) == 0o660
 
 
+def _wait_for_log_lines(caplog, count):
+    """The proxy logs after answering, so a line may arrive after the client has read the response."""
+    deadline = time.monotonic() + TIMEOUT
+    while True:
+        lines = [r.getMessage() for r in caplog.records if r.name == "container_runner.socket_proxy"]
+        if len(lines) >= count or time.monotonic() > deadline:
+            return lines
+        time.sleep(0.01)
+
+
 # unit: tools.container_runner.socket_proxy (server)
 def test_log_line_has_no_body_or_query(env, caplog):
     caplog.set_level(logging.INFO, logger="container_runner.socket_proxy")
@@ -257,8 +267,8 @@ def test_log_line_has_no_body_or_query(env, caplog):
     privileged["HostConfig"]["Privileged"] = True
     privileged["Cmd"] = [MARKER]
     env.exchange(_post(f"/v1.54/containers/create?name={NAME}", privileged))
-    lines = [r.getMessage() for r in caplog.records if r.name == "container_runner.socket_proxy"]
-    assert len(lines) == 2 and "decision=allow" in lines[0] and "decision=deny" in lines[1]
+    lines = _wait_for_log_lines(caplog, 2)
+    assert len(lines) == 2 and sorted(line.split("decision=")[1].split()[0] for line in lines) == ["allow", "deny"]
     assert MARKER not in caplog.text and "name=" not in caplog.text and UA not in caplog.text
 
 
