@@ -19,7 +19,7 @@ Revisa **solo los ficheros de upstream del diff**: los de fuera de `fork/`, `.cl
 
 ## Procedimiento
 
-1. **Justificación.** ¿El cambio exige tocar el core? Si se puede resolver con un plugin, una skill o configuración, pertenece a DOckerAI, no al fork (procedimiento 03, paso 1).
+1. **Justificación.** ¿El cambio exige tocar el core? Si es un mecanismo genérico va en este repo y fuera del core si es posible (plugin, skill o configuración); lo concreto de un caso de uso va en el proyecto consumidor (ADR-006), no en el fork (procedimiento 03, paso 1).
 2. **Registro.** Cada fichero de upstream modificado aparece en la entrada F-xxx de `FORK_CHANGES.md` ("Ficheros de upstream modificados") y como `modified` con su F-xxx en el mapa de rutas. Cada fichero nuevo, en "Ficheros nuevos".
 3. **Flag.** El comportamiento nuevo está detrás del flag de su F-xxx, desactivado por defecto. **Con el flag desactivado, el comportamiento y las llamadas son idénticos a upstream**, y hay un test que lo demuestra.
 4. **Divergencia mínima:**
