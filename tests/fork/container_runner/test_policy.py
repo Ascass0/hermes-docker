@@ -8,7 +8,7 @@ from tools.container_runner import policy as pol
 from tools.container_runner.docker_args import WORKDIR
 from tools.container_runner.lifecycle import Sandbox, SandboxClosed
 from tools.container_runner.sandbox import ContainerEnvironment
-from tools.terminal_scope import (
+from terminal_backends.terminal_scope import (
     TerminalPolicyRefusal, TerminalPolicyUnavailable, reset_terminal_scope, set_terminal_scope, terminal_env,
 )
 
@@ -41,8 +41,7 @@ class Docker:
 
 @pytest.fixture
 def no_overrides(monkeypatch):
-    import tools.delegate_tool as dt
-    monkeypatch.setattr(dt, "_get_worktree_isolation", lambda: False)
+    monkeypatch.setattr("agent.subagents.config._get_worktree_isolation", lambda: False)
     monkeypatch.setattr("hermes_cli.config.load_config_readonly", lambda: {})
 
 
@@ -110,8 +109,7 @@ def test_route_to_the_running_profile_is_not_a_reroute(no_overrides):
 
 def test_worktree_isolation_fails_closed(no_overrides, monkeypatch):
     # verifies: F-001/AC-09
-    import tools.delegate_tool as dt
-    monkeypatch.setattr(dt, "_get_worktree_isolation", lambda: True)
+    monkeypatch.setattr("agent.subagents.config._get_worktree_isolation", lambda: True)
     with pytest.raises(pol.PolicyError, match="worktree_isolation"):
         pol.build_child_policy(_child())
 

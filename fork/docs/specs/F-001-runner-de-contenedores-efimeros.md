@@ -77,6 +77,7 @@ Todos fallan cerrado: la tarea devuelve error, no se crea nada y no hay alternat
 | FM-04 | El subagente iría enrutado a otro perfil, cuya política de terminal sustituiría a la del runner | Error de la tarea, sin contenedor | AC-09 |
 | FM-05 | Un timeout deja vivo el hilo del subagente | Se elimina el contenedor; el hilo no puede recrearlo ni ejecutar en el entorno del agente | AC-10 |
 | FM-06 | El endpoint de Docker falta, apunta al socket del daemon en lugar de al proxy o el proxy no responde | Error de la tarea, sin contenedor | AC-13 |
+| FM-07 | El subagente pide actuar en otro dispositivo (el ordenador del usuario o una máquina SSH) | Llamada rechazada, sin ejecutar nada | AC-15 |
 
 ## Criterios de aceptación
 
@@ -94,6 +95,7 @@ Todos fallan cerrado: la tarea devuelve error, no se crea nada y no hay alternat
 - **AC-12**: CUANDO el reaper se ejecuta, DEBE eliminar en todos los engines los contenedores `container-runner.managed=1` sin tarea activa en su agente.
 - **AC-13** [SEG]: SI `delegation.container_runner.docker_host` falta, apunta al socket del daemon o el proxy no responde, ENTONCES el runner DEBE fallar la tarea sin crear contenedor; y el despliegue de referencia NO DEBE montar el socket en el agente ni en el sandbox.
 - **AC-14** [SEG]: CUANDO el proxy recibe una operación fuera de la lista permitida (crear un contenedor privilegiado o con binds, `exec` o `rm` en un contenedor no gestionado, `images/create`), DEBE rechazarla con 403 sin llegar al daemon.
+- **AC-15** [SEG]: SI un subagente con contenedor pide actuar en otro dispositivo (argumento `device` distinto de `agent`), ENTONCES el runner DEBE rechazar la llamada sin ejecutarla.
 
 ## Notas
 
@@ -107,6 +109,7 @@ Todos fallan cerrado: la tarea devuelve error, no se crea nada y no hay alternat
 | AC-11 | Zombis (el prototipo solo comprueba el init) |
 | AC-12 | Reaper |
 | AC-13, AC-14 | Proxy del socket |
+| AC-15 | — (tests de `tests/fork/container_runner/test_hooks.py`) |
 
 - Validación: el prototipo confirmó que bastan dos enganches en el cierre y la creación del hijo, sin tocar el bucle de delegación. También mostró que el backend Docker de upstream añade montajes, variables y sondas que la configuración no controla ([informe de validación](../validation-report.md#5-prototipo-mínimo-paso-3), sección 5).
 - Extensión propuesta (borrador, no cambia esta spec hasta aprobarse): etiqueta `container-runner.engagement` ([F-013](F-013-engagements.md)) y pasarela de egreso previa al sandbox con red `controlled`, que cambia la comprobación de red de `docker inspect` ([F-011](F-011-red-con-egreso-controlado.md)).

@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from tools.container_runner.docker_args import WORKDIR
 from tools.container_runner.lifecycle import Sandbox, SandboxClosed, SandboxError
-from tools.environments.base import BaseEnvironment
-from tools.environments.base_output import _ThreadedProcessHandle
-from tools.environments.remote_common import bash_argv
+from terminal_backends.environment import BaseEnvironment
+from terminal_backends.environment_output import _ThreadedProcessHandle
+from terminal_backends.remote_common import bash_argv
 
 SANDBOX_ERROR_EXIT = 126
 

@@ -12,7 +12,7 @@ import threading
 from typing import Callable, Sequence
 
 from tools.container_runner.contract import ContractError
-from tools.environments.docker import find_docker
+from terminal_backends.docker import find_docker
 
 _ENV_KEYS = ("PATH", "HOME", "DOCKER_HOST", "DOCKER_CONTEXT", "DOCKER_CONFIG", "XDG_RUNTIME_DIR")
 

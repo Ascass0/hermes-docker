@@ -21,7 +21,7 @@ class ConfigError(ValueError):
 
 def load_runner_config() -> dict[str, Any]:
     """Runner settings with defaults applied; same config source as the delegation tool."""
-    from tools.delegate_tool_config import _load_config
+    from agent.subagents.config import _load_config
 
     section = _load_config().get("container_runner")
     configured = section if isinstance(section, dict) else {}
